@@ -274,3 +274,15 @@ end $$;
 
 -- Done. Next: Authentication → Users → "Add user" → your email and a password (tick "Auto confirm").
 -- That first user is the owner. Then sign in to the dashboard and open Settings → Starting data.
+
+-- ---------------------------------------------------------------------------------------------
+-- API access. Newer Supabase projects do not grant the API roles access to new tables on their
+-- own. Signed-in staff get table access (row-level security above still decides which rows);
+-- the server functions use the secret key (service_role). Visitors who are not signed in get none.
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+grant execute on all functions in schema public to authenticated, service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated, service_role;
+alter default privileges in schema public grant usage, select on sequences to authenticated, service_role;
+alter default privileges in schema public grant execute on functions to authenticated, service_role;
