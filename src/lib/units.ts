@@ -1,0 +1,61 @@
+import { useEffect, useMemo, useState } from 'react'
+import { asset } from './format'
+import { useStore } from '../store/useStore'
+import { LIVE } from './supabase'
+import { PLOT_AREAS, PLOT_CATEGORIES, rng } from '../data/seed'
+import type { Unit, UnitStatus } from '../data/types'
+
+export const MAP_W = 5280
+export const MAP_H = 3360
+export const MAP_SRC = () => asset('masterplan/faisal-hills.jpg')
+
+type RawPlot = [string, number, number, number] // number, x, y, size category
+let cache: Unit[] | null = null
+let pending: Promise<Unit[]> | null = null
+
+/** Plots read from the real Faisal Hills master plan: number, position and size colour. */
+export function loadPlots(): Promise<Unit[]> {
+  if (cache) return Promise.resolve(cache)
+  if (!pending) pending = fetch(asset('masterplan/faisal-hills-plots.json')).then(r => r.json()).then((raw: RawPlot[]) => {
+    const r = rng(44)
+    cache = raw.map(([num, x, y, k], i) => {
+      const v = r()
+      // demo: invented statuses; live: every plot starts available and real changes come from the database
+      const status: UnitStatus = LIVE ? 'available' : v < 0.55 ? 'available' : v < 0.6 ? 'hold' : v < 0.8 ? 'booked' : 'sold'
+      return { key: `fh:${i}`, projectId: 'fh', number: `Plot ${num}`, category: PLOT_CATEGORIES[k], area: PLOT_AREAS[k], status, x, y, corner: !LIVE && v > 0.93 }
+    })
+    return cache
+  })
+  return pending
+}
+
+export function grid(x: number, y: number) {
+  return `${'ABCDEFGHJKLM'[Math.min(11, Math.floor(x / (MAP_W / 12)))]}${Math.min(8, Math.floor(y / (MAP_H / 8)) + 1)}`
+}
+
+export function usePlots() {
+  const [plots, setPlots] = useState<Unit[] | null>(cache)
+  useEffect(() => { if (!cache) loadPlots().then(setPlots) }, [])
+  return plots
+}
+
+/** Every unit of every project with today's status (seed status + changes made in the app). */
+export function useAllUnits() {
+  const plots = usePlots()
+  const tower = useStore(s => s.towerUnits)
+  const overrides = useStore(s => s.unitOverrides)
+  return useMemo(() => {
+    const all = [...(plots || []), ...tower]
+    const nowT = Date.now()
+    return all.map(u => {
+      const o = overrides[u.key]
+      if (!o) return u
+      if (o.status === 'hold' && o.until && new Date(o.until).getTime() < nowT) return { ...u, status: 'available' as UnitStatus }
+      return { ...u, status: o.status }
+    })
+  }, [plots, tower, overrides])
+}
+
+export function unitTitle(u: Unit, projects: { id: string; name: string }[]) {
+  return `${u.number} · ${projects.find(p => p.id === u.projectId)?.name || ''}`
+}
