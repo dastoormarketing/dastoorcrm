@@ -32,3 +32,4 @@ dist-ssr
 # Cloudflare local files
 .wrangler
 .dev.vars*
+*.local.*
