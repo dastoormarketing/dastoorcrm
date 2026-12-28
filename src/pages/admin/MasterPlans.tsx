@@ -15,7 +15,7 @@ const STATUS_COLOR: Record<UnitStatus, string> = { available: '#2E9A57', hold: '
 export default function MasterPlans() {
   const [params, setParams] = useSearchParams()
   const units = useAllUnits()
-  const plots = useMemo(() => units.filter(u => u.projectId === 'fh'), [units])
+  const plots = useMemo(() => units.filter(u => u.projectId === 'fh' && u.x != null), [units]) // plots added by hand have no place on the map
   const [q, setQ] = useState(params.get('q') || '')
   const [sizes, setSizes] = useState<string[]>([])
   const [statuses, setStatuses] = useState<UnitStatus[]>([])

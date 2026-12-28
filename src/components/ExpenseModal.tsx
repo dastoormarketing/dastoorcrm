@@ -29,7 +29,7 @@ export default function ExpenseModal({ open, onClose, onSave, initial, categorie
     if (new Date(f.date) > new Date()) return setErr('The date cannot be in the future.')
     let receiptId: string | undefined
     if (receipt) { receiptId = uid('rc'); setBusy(true); const ok = await storeUploadedFile(receiptId, receipt); setBusy(false); if (!ok) receiptId = undefined }
-    const at = new Date(f.date); const now = new Date(); at.setHours(now.getHours(), now.getMinutes())
+    const at = new Date(`${f.date}T12:00:00`) // the chosen calendar day, whatever the time zone
     onSave({ ...f, amount, description: f.description.trim(), date: at.toISOString(), receiptId: receiptId || f.receiptId }, another)
     if (another) { setF({ ...f, description: '', vendor: '', amount: 0 }); setAmountText(''); setReceipt(''); setErr('') }
   }

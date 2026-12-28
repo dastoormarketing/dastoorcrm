@@ -17,12 +17,12 @@ export function agentStats(agent: User, leads: Lead[], activities: Activity[], t
 export const leadsThisMonth = (leads: Lead[]) => leads.filter(l => isSameMonth(new Date(l.createdAt), new Date()))
 export const isThisWeek = (d: string) => isWithinInterval(new Date(d), { start: startOfWeek(new Date(), { weekStartsOn: 1 }), end: endOfWeek(new Date(), { weekStartsOn: 1 }) })
 
-/** Sum of amounts per day for the last n days, oldest first. */
-export function dailySeries<T extends { date: string; amount: number }>(rows: T[], days: number) {
+/** Sum of amounts per day for the n days ending on `end` (default today), oldest first. */
+export function dailySeries<T extends { date: string; amount: number }>(rows: T[], days: number, end: Date = new Date()) {
   const out: { day: string; label: string; total: number }[] = []
   const map = new Map<string, number>()
   for (const r of rows) { const k = format(new Date(r.date), 'yyyy-MM-dd'); map.set(k, (map.get(k) || 0) + r.amount) }
-  for (let i = days - 1; i >= 0; i--) { const d = subDays(startOfDay(new Date()), i); const k = format(d, 'yyyy-MM-dd'); out.push({ day: k, label: format(d, 'd MMM'), total: map.get(k) || 0 }) }
+  for (let i = days - 1; i >= 0; i--) { const d = subDays(startOfDay(end), i); const k = format(d, 'yyyy-MM-dd'); out.push({ day: k, label: format(d, 'd MMM'), total: map.get(k) || 0 }) }
   return out
 }
 
@@ -33,3 +33,10 @@ export function byCategory<T extends { category: string; amount: number }>(rows:
 }
 
 export const CHART_COLORS = ['#1E3A24', '#B8963E', '#3F6B4A', '#D9BF7E', '#6C8E75', '#2F6FB0', '#9AB9A1', '#B9776D', '#7A5BA8', '#C9A658', '#8A918B']
+
+/** Totals per calendar month, grouped by year (newest year first): { year, months[12], total }. */
+export function yearMonthTotals<T extends { date: string; amount: number }>(rows: T[]) {
+  const m = new Map<number, number[]>()
+  for (const r of rows) { const d = new Date(r.date); const y = d.getFullYear(); if (!m.has(y)) m.set(y, Array(12).fill(0)); m.get(y)![d.getMonth()] += r.amount }
+  return [...m.entries()].sort((a, b) => b[0] - a[0]).map(([year, months]) => ({ year, months, total: months.reduce((s, v) => s + v, 0) }))
+}

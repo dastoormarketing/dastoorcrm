@@ -22,7 +22,8 @@ export function loadPlots(): Promise<Unit[]> {
       const v = r()
       // demo: invented statuses; live: every plot starts available and real changes come from the database
       const status: UnitStatus = LIVE ? 'available' : v < 0.55 ? 'available' : v < 0.6 ? 'hold' : v < 0.8 ? 'booked' : 'sold'
-      return { key: `fh:${i}`, projectId: 'fh', number: `Plot ${num}`, category: PLOT_CATEGORIES[k], area: PLOT_AREAS[k], status, x, y, corner: !LIVE && v > 0.93 }
+      // a number the master plan reader could not read comes through as "0"
+      return { key: `fh:${i}`, projectId: 'fh', number: num && num !== '0' ? `Plot ${num}` : 'Plot (no number)', category: PLOT_CATEGORIES[k], area: PLOT_AREAS[k], status, x, y, corner: !LIVE && v > 0.93 }
     })
     return cache
   })

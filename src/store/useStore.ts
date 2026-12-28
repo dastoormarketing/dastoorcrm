@@ -95,6 +95,11 @@ type Actions = {
 
   /** live mode: puts the price list, tower units, standard rules and the original documents into an empty database */
   loadStartingData: (byUserId: string) => void
+  importOfficeExpenses: (rows: Omit<OfficeExpense, 'id' | 'createdAt' | 'enteredBy' | 'receiptId'>[], byUserId: string) => void
+  importProjectExpenses: (projectId: string, rows: Omit<ProjectExpense, 'id' | 'createdAt' | 'enteredBy' | 'receiptId' | 'projectId'>[], byUserId: string) => void
+  saveUnit: (u: Unit, byUserId: string) => void
+  deleteUnit: (key: string, byUserId: string) => void
+  addPriceRow: (p: Omit<PriceRow, 'id'>, byUserId: string) => void
   resetDemo: () => void
 }
 
@@ -366,6 +371,33 @@ export const useStore = create<State & Actions>()(persist((set, get) => ({
     if (docs.length) patch.docs = [...docs, ...s.docs]
     set(patch)
     get().log({ userId: byUserId, type: 'status', text: 'Loaded the starting price list, tower units, rules and documents', target: 'Settings' })
+  },
+  importOfficeExpenses: (rows, byUserId) => {
+    if (!rows.length) return
+    const at = now()
+    set(s => ({ officeExpenses: [...rows.map(r => ({ ...r, id: uid('oe'), createdAt: at, enteredBy: byUserId }) as OfficeExpense), ...s.officeExpenses] }))
+    get().log({ userId: byUserId, type: 'expense', text: `Imported ${rows.length} office expenses · PKR ${rows.reduce((t, r) => t + r.amount, 0).toLocaleString('en-PK')}`, target: 'Office expenses' })
+  },
+  importProjectExpenses: (projectId, rows, byUserId) => {
+    if (!rows.length) return
+    const at = now(); const proj = get().expenseProjects.find(p => p.id === projectId)
+    set(s => ({ projectExpenses: [...rows.map(r => ({ ...r, projectId, id: uid('pe'), createdAt: at, enteredBy: byUserId }) as ProjectExpense), ...s.projectExpenses] }))
+    get().log({ userId: byUserId, type: 'expense', text: `Imported ${rows.length} expenses · PKR ${rows.reduce((t, r) => t + r.amount, 0).toLocaleString('en-PK')} · ${proj?.name}`, target: 'Project expenses' })
+  },
+  saveUnit: (u, byUserId) => {
+    const exists = get().towerUnits.some(x => x.key === u.key)
+    // the form shows the current status, so it replaces any earlier status change made from the map or unit panel
+    set(s => { const { [u.key]: _, ...rest } = s.unitOverrides; return { towerUnits: exists ? s.towerUnits.map(x => x.key === u.key ? u : x) : [...s.towerUnits, u], unitOverrides: rest } })
+    get().log({ userId: byUserId, type: 'status', text: `${exists ? 'Edited' : 'Added'} ${u.number} · ${u.category} · ${u.area.toLocaleString('en-PK')} sq ft`, target: 'Inventory' })
+  },
+  deleteUnit: (key, byUserId) => {
+    const u = get().towerUnits.find(x => x.key === key); if (!u) return
+    set(s => { const { [key]: _, ...rest } = s.unitOverrides; return { towerUnits: s.towerUnits.filter(x => x.key !== key), unitOverrides: rest } })
+    get().log({ userId: byUserId, type: 'status', text: `Removed ${u.number} from the inventory`, target: 'Inventory' })
+  },
+  addPriceRow: (p, byUserId) => {
+    set(s => ({ priceList: [...s.priceList, { ...p, id: uid('p') }] }))
+    get().log({ userId: byUserId, type: 'status', text: `Price list · added ${p.category} at PKR ${p.rate.toLocaleString('en-PK')} / sq ft`, target: 'Price list' })
   },
   resetDemo: () => { if (LIVE) return; const uidNow = get().sessionUserId; set({ ...fresh(), sessionUserId: uidNow }) },
 }), {

@@ -42,7 +42,7 @@ export async function planPdf(plan: PaymentPlan) {
   const s = useStore.getState()
   const proj = SALES_PROJECTS.find(p => p.id === plan.projectId)!
   const unit = s.towerUnits.find(u => u.key === plan.unitKey)
-  return buildPlanPdf(plan, { projectName: proj.name, developer: proj.developer, agentName: s.users.find(u => u.id === plan.createdBy)?.name || 'Dastoor', floor: unit?.floor })
+  return buildPlanPdf(plan, { projectName: proj.name, developer: proj.developer, agentName: s.users.find(u => u.id === plan.createdBy)?.name || 'Dastoor', floor: unit && unit.projectId !== 'fh' ? unit.floor?.replace(/\s*floor$/i, '') || undefined : undefined }) // a plot's block is already in its label
 }
 
 export async function downloadPlan(plan: PaymentPlan) {

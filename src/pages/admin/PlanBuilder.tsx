@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCircle2, FileText, MessageCircle, Plus, Trash2, AlertTr
 import { Button, Card, Field, Input, PageHeader, Select, StatusBadge, Toggle, cx } from '../../components/ui'
 import { useMe, useStore } from '../../store/useStore'
 import { calculatePlan, type Adjustment, type Extra, type Milestone } from '../../lib/calc'
-import { useAllUnits } from '../../lib/units'
+import { grid, useAllUnits } from '../../lib/units'
 import { priceFor } from '../../components/UnitDrawer'
 import { SALES_PROJECTS } from '../../data/seed'
 import { n0, uid } from '../../lib/format'
@@ -29,6 +29,8 @@ export default function PlanBuilder() {
   const [extras, setExtras] = useState<Extra[]>([])
   const [leadId, setLeadId] = useState(params.get('lead') || ''); const [clientName, setClientName] = useState('')
   const [snapshot, setSnapshot] = useState(true)
+  // the number printed on the plan: the master plan's own numbers are read automatically and can be missing or repeated
+  const [plotNo, setPlotNo] = useState(''); const [block, setBlock] = useState('')
   const [busy, setBusy] = useState(false)
   const unit = units.find(u => u.key === unitKey)
   const canEditRate = me.role === 'owner' || me.role === 'manager'
@@ -36,7 +38,9 @@ export default function PlanBuilder() {
 
   const applyUnit = (u: Unit) => {
     setProjectId(u.projectId); setUnitKey(u.key); setUnitQ(u.number); setArea(u.area)
+    setPlotNo(u.number.includes('(no number)') ? '' : u.number.replace(/^(plot|shop|apt)\s+/i, '')); setBlock(u.projectId === 'fh' && u.x == null ? u.floor || '' : '')
     const p = priceFor(priceList, u)
+    if (!p) { setRate(0); setDiscount(0); setDownPct(25); setMonths(u.projectId === 'fh' ? 36 : 42); setMilestones([]) }
     if (p) {
       setRate(p.rate); setDiscount(p.discount); setDownPct(p.downPct); setMonths(p.months)
       const ms: Milestone[] = []
@@ -61,18 +65,21 @@ export default function PlanBuilder() {
   const listDiscount = price?.discount || 0
   const extraDiscount = Math.max(0, discount - listDiscount)
   const needsApproval = extraDiscount > me.discountLimit && me.role !== 'owner'
-  const ready = !!unit && r.check.ok && !!(leadId || clientName.trim())
+  const prefix = unit ? (unit.number.match(/^(Plot|Shop|Apt)\b/)?.[1] || '') : ''
+  const unitName = unit ? `${prefix && !/^[a-z]/i.test(plotNo.trim()) ? `${prefix} ` : ''}${plotNo.trim()}${block.trim() ? `, Block ${block.trim()}` : ''}` : ''
+  const ready = !!unit && !!plotNo.trim() && r.check.ok && !!(leadId || clientName.trim())
 
   const save = async (send: boolean) => {
     if (!unit) return toast('Choose a unit first', 'warn')
+    if (!plotNo.trim()) return toast(unit.projectId === 'fh' ? 'Enter the plot number as it should appear on the plan' : 'Enter the unit number', 'warn')
     if (!r.check.ok) return toast(r.errors[0] || 'The plan does not add up', 'err')
     if (!leadId && !clientName.trim()) return toast('Add the client name', 'warn')
     if (send && !leadId) return toast('Pick a CRM lead to send on WhatsApp', 'warn')
     setBusy(true)
-    const plan = savePlan({ projectId: unit.projectId, unitKey: unit.key, unitLabel: `${unit.number} · ${SALES_PROJECTS.find(p => p.id === unit.projectId)?.name}`, category: unit.category, area, rate, discount, downPct, months, frequency, startDate, milestones, adjustments, extras, leadId: leadId || undefined, clientName: clientName.trim() || leads.find(l => l.id === leadId)?.name || '', createdBy: me.id, net: r.net, mapX: snapshot ? unit.x : undefined, mapY: snapshot ? unit.y : undefined }, me.role === 'owner' ? Infinity : listDiscount + me.discountLimit)
+    const plan = savePlan({ projectId: unit.projectId, unitKey: unit.key, unitLabel: `${unitName} · ${SALES_PROJECTS.find(p => p.id === unit.projectId)?.name}`, category: unit.category, area, rate, discount, downPct, months, frequency, startDate, milestones, adjustments, extras, leadId: leadId || undefined, clientName: clientName.trim() || leads.find(l => l.id === leadId)?.name || '', createdBy: me.id, net: r.net, mapX: snapshot ? unit.x : undefined, mapY: snapshot ? unit.y : undefined }, me.role === 'owner' ? Infinity : listDiscount + me.discountLimit)
     try {
       if (plan.status === 'pending') { toast('Discount sent to the owner for approval. You can send the plan once approved.', 'warn'); nav('/admin/payment-plans'); return }
-      if (send && leadId) { sendChat(leadId, `Your payment plan for ${unit.number}`, me.id, { kind: 'pdf', name: `${plan.ref} · ${unit.number}.pdf`, planId: plan.id }); toast('Plan sent on WhatsApp'); nav(`/admin/whatsapp?lead=${leadId}`) }
+      if (send && leadId) { sendChat(leadId, `Your payment plan for ${unitName}`, me.id, { kind: 'pdf', name: `${plan.ref} · ${unitName}.pdf`, planId: plan.id }); toast('Plan sent on WhatsApp'); nav(`/admin/whatsapp?lead=${leadId}`) }
       else { await downloadPlan(plan); toast(`${plan.ref} created and downloaded`); nav('/admin/payment-plans') }
     } finally { setBusy(false) }
   }
@@ -91,15 +98,21 @@ export default function PlanBuilder() {
             <div className="grid gap-3 sm:grid-cols-[1fr_1.3fr]">
               <Field label="Project"><Select value={projectId} onChange={e => { setProjectId(e.target.value); setUnitKey(''); setUnitQ('') }}>{SALES_PROJECTS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
               <Field label="Unit"><div className="relative"><div className="flex items-center gap-2 rounded-lg border border-[#DCD8CD] bg-white px-3 py-2 focus-within:border-gold-500 focus-within:ring-4 focus-within:ring-gold-500/15"><Search size={14} className="text-[#999]" /><input value={unitQ} onChange={e => { setUnitQ(e.target.value); if (unit && e.target.value !== unit.number) setUnitKey('') }} placeholder={projectId === 'fh' ? 'Plot number, e.g. 44' : 'Unit number, e.g. 237'} className="w-full bg-transparent text-sm outline-none" /></div>
-                {matches.length > 0 && <div className="absolute left-0 right-0 top-11 z-20 max-h-64 overflow-y-auto rounded-xl border border-line bg-white shadow-pop">{matches.map(u => <button key={u.key} onClick={() => applyUnit(u)} disabled={u.status === 'sold'} className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-brand-50 disabled:opacity-40"><span><b>{u.number}</b> <span className="text-xs text-[#888]">· {u.category} · {n0(u.area)} sq ft</span></span><StatusBadge status={u.status} /></button>)}</div>}
+                {matches.length > 0 && <div className="absolute left-0 right-0 top-11 z-20 max-h-64 overflow-y-auto rounded-xl border border-line bg-white shadow-pop">{matches.map(u => <button key={u.key} onClick={() => applyUnit(u)} disabled={u.status === 'sold'} className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-brand-50 disabled:opacity-40"><span><b>{u.number}</b> <span className="text-xs text-[#888]">· {u.category} · {n0(u.area)} sq ft{u.x != null ? ` · map square ${grid(u.x, u.y!)}` : u.floor ? ` · ${u.projectId === 'fh' ? 'Block' : 'Floor'} ${u.floor}` : ''}</span></span><StatusBadge status={u.status} /></button>)}</div>}
               </div></Field>
             </div>
             {unit ? <>
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <Field label={unit.projectId === 'fh' ? 'Plot number on the plan' : 'Unit number on the plan'} hint={unit.number.includes('(no number)') ? 'The master plan does not show a readable number for this plot: type it' : unit.x != null ? `From the master plan (square ${grid(unit.x, unit.y!)}): check it` : undefined}><Input value={plotNo} onChange={e => setPlotNo(e.target.value)} placeholder="e.g. 2126" className={cx(!plotNo.trim() && 'border-gold-500')} /></Field>
+                {unit.projectId === 'fh' && <Field label="Block (optional)"><Input value={block} onChange={e => setBlock(e.target.value)} placeholder="e.g. A" /></Field>}
+                <Field label="Category"><Input value={unit.category} disabled /></Field>
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 <Field label="Area (sq ft)"><Input type="number" value={area || ''} onChange={e => setArea(+e.target.value)} /></Field>
-                <Field label="Rate (PKR / sq ft)" hint={canEditRate ? 'From the price list' : 'Set by the owner\'s price list'}><Input type="number" value={rate || ''} onChange={e => setRate(+e.target.value)} disabled={!canEditRate} /></Field>
+                <Field label="Rate (PKR / sq ft)" hint={!price ? (canEditRate ? 'Not in the price list' : 'Missing from the price list') : canEditRate ? 'From the price list' : 'Set by the owner\'s price list'}><Input type="number" value={rate || ''} onChange={e => setRate(+e.target.value)} disabled={!canEditRate} /></Field>
                 <Field label="Discount (PKR / sq ft)" hint={me.role === 'owner' ? 'No limit for the owner' : `Your limit: ${n0(listDiscount + me.discountLimit)}`}><Input type="number" value={discount || ''} onChange={e => setDiscount(Math.max(0, +e.target.value))} className={cx(needsApproval && 'border-gold-500')} /></Field>
               </div>
+              {!price && <p className="mt-2 flex items-center gap-2 rounded-lg bg-[#FDF3F1] px-3 py-2 text-xs text-[#A2271B]"><AlertTriangle size={14} className="flex-none" /> "{unit.category}" has no rate in the price list. {canEditRate ? 'Type the rate above, and add it in Settings → Price list so it fills in next time.' : 'Ask the owner to add it in Settings → Price list.'}</p>}
               {needsApproval && <p className="mt-2 flex items-center gap-2 rounded-lg bg-gold-50 px-3 py-2 text-xs text-gold-700"><AlertTriangle size={14} /> This discount is above your limit. The plan will go to the owner for approval first.</p>}
             </> : <p className="mt-3 text-sm text-[#8b8f88]">Search for the plot, shop or apartment. You can also start from the <Link to="/admin/master-plans" className="font-semibold text-gold-700 hover:underline">master plan</Link>.</p>}
           </Card>
@@ -145,7 +158,7 @@ export default function PlanBuilder() {
             ))}
             <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-white/10">{r.net > 0 && <><i style={{ flex: r.down, background: '#B8963E' }} /><i style={{ flex: Math.max(0, r.balance), background: '#7FB28C' }} />{r.milestones.map((m, i) => <i key={i} style={{ flex: m.amount, background: '#E9DDBF' }} />)}{r.adjustments.map((a, i) => <i key={'a' + i} style={{ flex: a.amount, background: '#9aa' }} />)}</>}</div>
           </div>
-          <div className={cx('flex gap-2.5 rounded-xl border px-4 py-3 text-[13px]', r.check.ok ? 'border-[#cfe5d4] bg-[#EEF6EF] text-[#1F6B37]' : 'border-[#F0CFC9] bg-[#FDF3F1] text-[#A2271B]')}>{r.check.ok ? <CheckCircle2 size={17} className="mt-0.5 flex-none" /> : <AlertTriangle size={17} className="mt-0.5 flex-none" />}<div><b>{r.check.ok ? 'Totals check out' : 'Not ready yet'}</b><p className="opacity-90">{unit ? r.check.message : 'Choose a unit to start.'}</p></div></div>
+          <div className={cx('flex gap-2.5 rounded-xl border px-4 py-3 text-[13px]', ready ? 'border-[#cfe5d4] bg-[#EEF6EF] text-[#1F6B37]' : 'border-[#F0CFC9] bg-[#FDF3F1] text-[#A2271B]')}>{ready ? <CheckCircle2 size={17} className="mt-0.5 flex-none" /> : <AlertTriangle size={17} className="mt-0.5 flex-none" />}<div><b>{ready ? 'Totals check out' : 'Not ready yet'}</b><p className="opacity-90">{!unit ? 'Choose a unit to start.' : !plotNo.trim() ? 'Enter the plot or unit number for the plan.' : !(leadId || clientName.trim()) && r.check.ok ? 'Add the client name.' : r.check.message}</p></div></div>
           {unit && r.schedule.length > 0 && <Card title="Schedule preview" action={`${r.schedule.length} instalments`}>
             <div className="max-h-56 overflow-y-auto scroll-thin text-[13px]">{r.schedule.map(s => <div key={s.no} className="flex justify-between border-b border-[#F2EFE8] py-1.5"><span className="text-[#888]">{String(s.no).padStart(2, '0')} · {format(new Date(s.due), 'd MMM yyyy')}</span><span className="num font-semibold">{n0(s.amount)}</span></div>)}</div>
           </Card>}

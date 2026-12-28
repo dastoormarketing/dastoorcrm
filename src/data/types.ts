@@ -57,7 +57,8 @@ export type SalesProject = { id: string; name: string; developer: string; kind: 
 export type UnitStatus = 'available' | 'hold' | 'booked' | 'sold'
 export const UNIT_STATUS_LABEL: Record<UnitStatus, string> = { available: 'Available', hold: 'On hold', booked: 'Booked', sold: 'Sold' }
 
-export type Unit = { key: string; projectId: string; number: string; category: string; area: number; floor?: string; corner?: boolean; status: UnitStatus; x?: number; y?: number }
+/** manual = added by hand in Inventory (can be edited or removed there) */
+export type Unit = { key: string; projectId: string; number: string; category: string; area: number; floor?: string; corner?: boolean; status: UnitStatus; x?: number; y?: number; manual?: boolean }
 export type UnitOverride = { status: UnitStatus; heldBy?: string; leadId?: string; until?: string }
 
 export type PriceRow = { id: string; projectId: string; category: string; rate: number; discount: number; downPct: number; months: number; possessionPct: number }
@@ -74,7 +75,8 @@ export type Approval = { id: string; planId: string; requestedBy: string; at: st
 
 export type Doc = { id: string; name: string; projectId: string; unitKey?: string; category: string; size: string; by: string; at: string; planId?: string; file?: string; stored?: boolean }
 
-export type ExpenseProject = { id: string; name: string; location: string; managerId: string; budget: number; startDate: string; status: 'active' | 'on hold' | 'completed'; color: string; description: string }
+/** budget 0 = no budget set (e.g. an old project entered afterwards); endDate = completion date of a completed project */
+export type ExpenseProject = { id: string; name: string; location: string; managerId: string; budget: number; startDate: string; endDate?: string; status: 'active' | 'on hold' | 'completed'; color: string; description: string }
 export const SITE_CATEGORIES = ['Cement', 'Steel', 'Bricks & blocks', 'Sand & crush', 'Labour', 'Machinery', 'Electrical', 'Plumbing', 'Transport', 'Finishing', 'Misc'] as const
 export type ProjectExpense = { id: string; projectId: string; date: string; category: string; description: string; vendor: string; amount: number; paidVia: 'Cash' | 'Bank' | 'Cheque'; enteredBy: string; createdAt: string; receiptId?: string }
 
