@@ -250,7 +250,7 @@ export function seedAll(): Seed {
   const vendors: Record<string, string[]> = {
     Cement: ['Bestway Cement dealer', 'Fauji Cement · Al-Madina Traders'], Steel: ['Amreli Steels', 'Mughal Steel dealer'], 'Bricks & blocks': ['Chaudhry Bricks Kiln', 'Pak Blocks'],
     'Sand & crush': ['Margalla Crush Supply', 'Lawrencepur Sand Co.'], Labour: ['Daily labour (site register)', 'Thekedar Akbar & Sons'], Machinery: ['Excavator hire · Qasim', 'Shuttering rent · Ali Bros'],
-    Electrical: ['Pak Electric Store', 'Fast Cables dealer'], Plumbing: ['Master Sanitary', 'Dadex pipes dealer'], Transport: ['Mazda trips', 'Tractor trolley'], Finishing: ['Tile Gallery', 'Paint House · Diamond Paints'], Misc: ['Site tea & water', 'Tools & hardware'],
+    Electrical: ['Pak Electric Store', 'Fast Cables dealer'], Plumbing: ['Master Sanitary', 'Dadex pipes dealer'], Transport: ['Mazda trips', 'Tractor trolley'], 'Tiles & marble': ['Tile Gallery', 'Marble City'], Paint: ['Paint House · Diamond Paints', 'Berger dealer'], Misc: ['Site tea & water', 'Tools & hardware'],
   }
   const projectExpenses: ProjectExpense[] = []
   for (const p of expenseProjects) {
@@ -260,14 +260,14 @@ export function seedAll(): Seed {
       if (day.getDay() === 5 && r() < 0.6) continue // most Fridays off
       const items = 2 + Math.floor(r() * 4)
       for (let k = 0; k < items; k++) {
-        const cat = p.id === 'ep3' ? pick(r, ['Finishing', 'Finishing', 'Electrical', 'Plumbing', 'Labour', 'Labour', 'Transport', 'Misc']) : pick(r, ['Cement', 'Steel', 'Bricks & blocks', 'Sand & crush', 'Labour', 'Labour', 'Labour', 'Machinery', 'Transport', 'Misc', p.id === 'ep2' ? 'Machinery' : 'Electrical'])
-        const base: Record<string, number> = { Cement: 380_000, Steel: 900_000, 'Bricks & blocks': 260_000, 'Sand & crush': 180_000, Labour: 95_000, Machinery: 140_000, Electrical: 160_000, Plumbing: 120_000, Transport: 25_000, Finishing: 300_000, Misc: 8_000 }
+        const cat = p.id === 'ep3' ? pick(r, ['Tiles & marble', 'Paint', 'Electrical', 'Plumbing', 'Labour', 'Labour', 'Transport', 'Misc']) : pick(r, ['Cement', 'Steel', 'Bricks & blocks', 'Sand & crush', 'Labour', 'Labour', 'Labour', 'Machinery', 'Transport', 'Misc', p.id === 'ep2' ? 'Machinery' : 'Electrical'])
+        const base: Record<string, number> = { Cement: 380_000, Steel: 900_000, 'Bricks & blocks': 260_000, 'Sand & crush': 180_000, Labour: 95_000, Machinery: 140_000, Electrical: 160_000, Plumbing: 120_000, Transport: 25_000, 'Tiles & marble': 300_000, Paint: 180_000, Misc: 8_000 }
         let amount = Math.round(base[cat] * (0.45 + r() * 1.1) / 100) * 100
         if (cat === 'Steel' && r() < 0.15) amount *= 3 // occasional bulk steel delivery
         const desc: Record<string, string[]> = {
           Cement: ['Cement 400 bags', 'Cement 250 bags', 'Cement 600 bags'], Steel: ['Steel 60 grade · 4 ton', 'Steel bars · 2.5 ton', 'Steel 60 grade · 6 ton'], 'Bricks & blocks': ['Bricks 20,000', 'Concrete blocks 3,000'],
           'Sand & crush': ['Crush 3 trucks', 'Lawrencepur sand 2 trucks'], Labour: ['Daily labour · 18 workers', 'Mason team · weekly', 'Daily labour · 24 workers'], Machinery: ['Excavator · 8 hours', 'Shuttering rent', 'Concrete mixer rent'],
-          Electrical: ['Conduits and wiring', 'DB boxes and breakers'], Plumbing: ['PPR pipes and fittings', 'Sanitary fittings'], Transport: ['Material transport', 'Mazda trips × 4'], Finishing: ['Floor tiles', 'Paint · 40 drums', 'Doors and frames'], Misc: ['Site tea and water', 'Tools and hardware'],
+          Electrical: ['Conduits and wiring', 'DB boxes and breakers'], Plumbing: ['PPR pipes and fittings', 'Sanitary fittings'], Transport: ['Material transport', 'Mazda trips × 4'], 'Tiles & marble': ['Floor tiles', 'Marble for stairs'], Paint: ['Paint · 40 drums', 'Putty and primer'], Misc: ['Site tea and water', 'Tools and hardware'],
         }
         projectExpenses.push({ id: `pe_${projectExpenses.length}`, projectId: p.id, date: iso(setHours(day, 10 + k)), category: cat, description: pick(r, desc[cat]), vendor: pick(r, vendors[cat]), amount, paidVia: amount > 200000 ? pick(r, ['Bank', 'Cheque']) : 'Cash', enteredBy: p.managerId, createdAt: iso(setHours(day, 18)) })
       }

@@ -77,7 +77,7 @@ export type Doc = { id: string; name: string; projectId: string; unitKey?: strin
 
 /** budget 0 = no budget set (e.g. an old project entered afterwards); endDate = completion date of a completed project */
 export type ExpenseProject = { id: string; name: string; location: string; managerId: string; budget: number; startDate: string; endDate?: string; status: 'active' | 'on hold' | 'completed'; color: string; description: string }
-export const SITE_CATEGORIES = ['Cement', 'Steel', 'Bricks & blocks', 'Sand & crush', 'Labour', 'Machinery', 'Electrical', 'Plumbing', 'Transport', 'Finishing', 'Misc'] as const
+export const SITE_CATEGORIES = ['Cement', 'Steel', 'Bricks & blocks', 'Sand & crush', 'Labour', 'Machinery', 'Electrical', 'Plumbing', 'Tiles & marble', 'Wood', 'Grills & gate', 'Ceiling', 'Aluminum', 'Paint', 'Transport', 'Misc'] as const
 export type ProjectExpense = { id: string; projectId: string; date: string; category: string; description: string; vendor: string; amount: number; paidVia: 'Cash' | 'Bank' | 'Cheque'; enteredBy: string; createdAt: string; receiptId?: string }
 
 export const OFFICE_CATEGORIES = ['Rent', 'Salaries', 'Utilities', 'Internet & phone', 'Tea & refreshments', 'Fuel & travel', 'Stationery & printing', 'Marketing & ads', 'Repairs & maintenance', 'Misc'] as const

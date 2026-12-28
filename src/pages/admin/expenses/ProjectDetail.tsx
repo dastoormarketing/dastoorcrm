@@ -94,7 +94,7 @@ export default function ProjectDetail() {
           <h3 className="mr-2 text-[15px] font-bold text-brand-700">Entries</h3>
           {entryYears.length > 0 && <Select value={period} onChange={e => { setPeriod(e.target.value); setDay('') }} className="w-auto" aria-label="Period"><option value="">All dates</option>{entryYears.map(y => <optgroup key={y} label={String(y)}><option value={String(y)}>All of {y}</option>{entryMonths(y).map(m => <option key={m} value={m}>{format(new Date(`${m}-01T00:00:00`), 'MMMM yyyy')}</option>)}</optgroup>)}</Select>}
           <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-lg border border-[#DCD8CD] px-3 py-2"><Search size={15} className="text-[#999]" /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search description or vendor" className="w-full bg-transparent text-sm outline-none" /></div>
-          <Select value={cat} onChange={e => setCat(e.target.value)} className="w-auto"><option value="">All categories</option>{SITE_CATEGORIES.map(c => <option key={c}>{c}</option>)}</Select>
+          <Select value={cat} onChange={e => setCat(e.target.value)} className="w-auto"><option value="">All categories</option>{[...new Set([...SITE_CATEGORIES, ...rows.map(e => e.category)])].map(c => <option key={c}>{c}</option>)}</Select>
           <Input type="date" value={day} onChange={e => setDay(e.target.value)} className="w-auto" />
           {(cat || day || q || period) && <Button size="sm" variant="ghost" icon={<X size={13} />} onClick={() => { setCat(''); setDay(''); setQ(''); setPeriod('') }}>Clear</Button>}
           <span className="ml-auto text-sm text-[#666]">{filtered.length} entries · <b className="text-brand-700">{pkr(filtered.reduce((t, e) => t + e.amount, 0))}</b></span>
