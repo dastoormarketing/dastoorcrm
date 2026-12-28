@@ -81,6 +81,9 @@ export default function PlanBuilder() {
       if (plan.status === 'pending') { toast('Discount sent to the owner for approval. You can send the plan once approved.', 'warn'); nav('/admin/payment-plans'); return }
       if (send && leadId) { sendChat(leadId, `Your payment plan for ${unitName}`, me.id, { kind: 'pdf', name: `${plan.ref} · ${unitName}.pdf`, planId: plan.id }); toast('Plan sent on WhatsApp'); nav(`/admin/whatsapp?lead=${leadId}`) }
       else { await downloadPlan(plan); toast(`${plan.ref} created and downloaded`); nav('/admin/payment-plans') }
+    } catch (e: any) {
+      // the plan itself is already saved: say so instead of failing silently
+      toast(`${plan.ref} is saved, but the PDF could not be made (${e?.message || 'unknown error'}). Download it again from Payment plans.`, 'err'); nav('/admin/payment-plans')
     } finally { setBusy(false) }
   }
 

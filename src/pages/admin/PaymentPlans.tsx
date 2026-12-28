@@ -17,7 +17,7 @@ export default function PaymentPlans() {
   const pending = approvals.filter(a => a.status === 'pending')
   const originals = docs.filter(d => d.category === 'Payment plan')
   const [busy, setBusy] = useState('')
-  const dl = async (id: string) => { const p = plans.find(x => x.id === id)!; setBusy(id); await downloadPlan(p); setBusy('') }
+  const dl = async (id: string) => { const p = plans.find(x => x.id === id)!; setBusy(id); try { await downloadPlan(p) } catch (e: any) { toast(`Could not make the PDF: ${e?.message || 'unknown error'}`, 'err') } finally { setBusy('') } }
   const send = (id: string) => { const p = plans.find(x => x.id === id)!; if (!p.leadId) return toast('This plan is not linked to a CRM lead', 'warn'); sendChat(p.leadId, `Your payment plan for ${p.unitLabel.split(' · ')[0]}`, me.id, { kind: 'pdf', name: `${p.ref}.pdf`, planId: p.id }); toast('Sent on WhatsApp'); nav(`/admin/whatsapp?lead=${p.leadId}`) }
   return (
     <div className="mx-auto max-w-[1300px] p-5 lg:p-8">

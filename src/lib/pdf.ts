@@ -20,12 +20,12 @@ const rs = (n: number) => `PKR ${Math.round(n).toLocaleString('en-PK')}`
 /** Builds the two-page branded payment plan, the same layout shown in the preview document. */
 export async function buildPlanPdf(plan: PaymentPlan, ctx: { projectName: string; developer: string; agentName: string; floor?: string }) {
   const r = calculatePlan(plan)
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
   const W = 210
   const [logoLight, logo] = await Promise.all([dataUrl('brand/logo-light.png'), dataUrl('brand/logo.png')])
   // ---- page 1
   doc.setFillColor(...G); doc.rect(0, 0, W, 30, 'F')
-  doc.addImage(logoLight, 'PNG', 14, 8, 47, 14)
+  doc.addImage(logoLight, 'PNG', 14, 8, 47, 14, 'logo-light', 'FAST')
   doc.setTextColor(207, 220, 210); doc.setFontSize(8); doc.text('Plan reference', W - 14, 12, { align: 'right' })
   doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(plan.ref, W - 14, 18, { align: 'right' })
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(207, 220, 210)
@@ -69,7 +69,7 @@ export async function buildPlanPdf(plan: PaymentPlan, ctx: { projectName: string
   footer(doc, 1)
   // ---- page 2: schedule
   doc.addPage()
-  doc.addImage(logo, 'PNG', 14, 10, 40, 12)
+  doc.addImage(logo, 'PNG', 14, 10, 40, 12, 'logo', 'FAST')
   doc.setFontSize(8.5); doc.setTextColor(130, 130, 130); doc.text(`${plan.ref} · ${plan.unitLabel}`, W - 14, 18, { align: 'right' })
   doc.setFillColor(...GOLD); doc.rect(14, 25, W - 28, 1.2, 'F')
   doc.setTextColor(...G); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(`${plan.months}-instalment schedule`, 14, 35)
