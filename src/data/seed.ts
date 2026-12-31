@@ -1,6 +1,6 @@
 import { addDays, addHours, addMinutes, setHours, setMinutes, startOfDay, subDays, subHours, subMinutes } from 'date-fns'
 import { calculatePlan } from '../lib/calc'
-import type { Approval, Activity, ChatMessage, Doc, ExpenseProject, Lead, LeadSource, Notification, OfficeExpense, PaymentPlan, PriceRow, ProjectExpense, Rule, SalesProject, Stage, Task, Unit, User } from './types'
+import type { Approval, Activity, Bill, ChatMessage, Doc, ExpenseProject, Investor, Lead, LeadSource, Notification, OfficeExpense, PaymentPlan, PriceRow, ProjectExpense, Rule, SalesProject, Stage, Task, Unit, User } from './types'
 
 /** Small seeded random generator so the demo data is the same on every device. */
 export function rng(seed: number) {
@@ -39,6 +39,9 @@ export const PLOT_CATEGORIES = ["75' x 120'", "50' x 90'", "40' x 80'", "35' x 7
 export const PLOT_AREAS = [9000, 4500, 3200, 2450, 1800, 1500, 1250, 820, 1800]
 export const PLOT_COLORS = ['#DFFF7F', '#FF9F7F', '#EAAF9F', '#F5B766', '#FFD147', '#F8F054', '#FFFF7F', '#E3C7FF', '#00BFFF']
 
+/** The id of the project that uses the built-in master plan (its plots are read from public/masterplan). */
+export const BUILTIN_PLAN_ID = 'fh'
+/** The projects the dashboard starts with. After that the list lives in the store / database and can be changed in Inventory. */
 export const SALES_PROJECTS: SalesProject[] = [
   { id: 'fh', name: 'Faisal Hills', developer: 'Faisal Town (Pvt) Ltd', kind: 'plots', location: 'Faisal Hills, Islamabad – Rawalpindi', hasMap: true },
   { id: 'fj', name: 'Faisal Jewel', developer: 'Zedem Properties', kind: 'tower', location: 'Faisal Town, Islamabad' },
@@ -120,6 +123,7 @@ export type Seed = {
   approvals: Approval[]
   leads: Lead[]; activities: Activity[]; tasks: Task[]; chats: ChatMessage[]; rules: Rule[]; notifications: Notification[]
   plans: PaymentPlan[]; docs: Doc[]; expenseProjects: ExpenseProject[]; projectExpenses: ProjectExpense[]; officeExpenses: OfficeExpense[]
+  investors: Investor[]; bills: Bill[]
 }
 
 export function seedAll(): Seed {
@@ -245,7 +249,7 @@ export function seedAll(): Seed {
   const expenseProjects: ExpenseProject[] = [
     { id: 'ep1', name: 'The Hills Residences', location: 'Faisal Hills, Block B', managerId: 'u_pm1', budget: 185_000_000, startDate: iso(subDays(now, 74)), status: 'active', color: '#1E3A24', description: 'G+6 apartment tower · structure and grey works' },
     { id: 'ep2', name: 'Dastoor Heights', location: 'Faisal Town, Islamabad', managerId: 'u_pm2', budget: 120_000_000, startDate: iso(subDays(now, 48)), status: 'active', color: '#B8963E', description: 'Commercial block · excavation and foundations' },
-    { id: 'ep3', name: 'Executive Villas · Phase 1', location: 'Faisal Hills, Executive Block', managerId: 'u_pm1', budget: 64_000_000, startDate: iso(subDays(now, 31)), status: 'active', color: '#2F6FB0', description: '6 villas · finishing works' },
+    { id: 'ep3', name: 'Executive Villas · Phase 1', location: 'Faisal Hills, Executive Block', managerId: 'u_pm1', budget: 64_000_000, startDate: iso(subDays(now, 31)), status: 'active', color: '#2F6FB0', description: '6 villas · finishing works', investorId: 'inv1' },
   ]
   const vendors: Record<string, string[]> = {
     Cement: ['Bestway Cement dealer', 'Fauji Cement · Al-Madina Traders'], Steel: ['Amreli Steels', 'Mughal Steel dealer'], 'Bricks & blocks': ['Chaudhry Bricks Kiln', 'Pak Blocks'],
@@ -273,6 +277,20 @@ export function seedAll(): Seed {
       }
     }
   }
+  // ---- an investor, with one running project (Executive Villas) and one house already built and sold
+  expenseProjects.push({ id: 'ep4', name: 'House 14 · Block C', location: 'Faisal Hills, Block C', managerId: 'u_pm2', budget: 0, startDate: iso(subDays(now, 260)), endDate: iso(subDays(now, 45)), status: 'completed', color: '#7A5BA8', description: '10 marla house · built and sold', investorId: 'inv1', sale: { price: 38_500_000, date: iso(subDays(now, 40)), buyer: 'Mr. Kamran Sheikh' } })
+  const house: [number, string, string, number][] = [[255, 'Misc', 'Plot purchase and transfer', 14_500_000], [240, 'Labour', 'Excavation and foundations', 1_150_000], [225, 'Steel', 'Steel 60 grade · 9 ton', 2_340_000], [215, 'Cement', 'Cement 1,400 bags', 1_890_000], [200, 'Bricks & blocks', 'Bricks 110,000', 1_760_000], [170, 'Labour', 'Grey structure contract', 3_200_000], [130, 'Electrical', 'Wiring, DBs and fittings', 980_000], [120, 'Plumbing', 'Pipes and sanitary fittings', 870_000], [95, 'Tiles & marble', 'Floor tiles and marble', 1_650_000], [80, 'Wood', 'Doors, wardrobes and kitchen', 1_420_000], [60, 'Paint', 'Paint and polish', 640_000], [50, 'Misc', 'Finishing and handover', 310_000]]
+  house.forEach(([d, category, description, amount], i) => projectExpenses.push({ id: `pe_h${i}`, projectId: 'ep4', date: iso(setHours(subDays(now, d), 11)), category, description, vendor: '', amount, paidVia: 'Bank', enteredBy: 'u_pm2', createdAt: iso(setHours(subDays(now, d), 18)) }))
+  const investors: Investor[] = [{
+    id: 'inv1', name: 'Haji Abdul Rehman', phone: '+923005551122', email: '', address: 'House 22, Street 4, Bahria Town Phase 7, Rawalpindi', notes: 'Introduced by Faisal Mehmood. Prefers houses over commercial.',
+    loginEmail: 'investor@dastoor.pk', password: 'demo123', active: true, createdAt: iso(subDays(now, 265)), createdBy: 'u_owner',
+    contributions: [{ id: 'm1', date: iso(subDays(now, 262)), amount: 32_000_000, note: 'First investment · bank transfer' }, { id: 'm2', date: iso(subDays(now, 33)), amount: 40_000_000, note: 'For Executive Villas' }],
+    payouts: [{ id: 'm3', date: iso(subDays(now, 35)), amount: 10_000_000, note: 'Part payment after the sale of House 14' }],
+  }]
+  const bills: Bill[] = [{
+    id: 'b1', ref: `INV-${now.getFullYear()}-0001`, kind: 'Invoice', date: iso(subDays(now, 6)), clientName: 'Mr. Kamran Sheikh', clientPhone: '+923335557788', clientAddress: 'Faisal Hills, Block C', subject: 'House 14 · Block C',
+    items: [{ id: 'i1', description: 'Transfer and documentation charges', qty: 1, rate: 185_000 }, { id: 'i2', description: 'Site visits and supervision', qty: 4, rate: 12_500 }], discount: 5_000, paid: 100_000, notes: 'Thank you for your business.', total: 230_000, createdBy: 'u_owner', createdAt: iso(subDays(now, 6)),
+  }]
   // ---- office running costs for the last 4 months
   const officeExpenses: OfficeExpense[] = []
   const oe = (d: Date, category: string, description: string, amount: number, paidVia: OfficeExpense['paidVia'] = 'Cash') => officeExpenses.push({ id: `oe_${officeExpenses.length}`, date: iso(setHours(d, 12)), category, description, amount, paidVia, enteredBy: 'u_admin', createdAt: iso(setHours(d, 17)) })
@@ -295,5 +313,5 @@ export function seedAll(): Seed {
   activities.push({ id: 'a_x2', at: iso(subMinutes(now, 200)), userId: 'u_pm1', type: 'expense', text: 'Recorded PKR 2,850,000 · Steel 60 grade · The Hills Residences', target: 'Project expenses' })
   activities.push({ id: 'a_x3', at: iso(subMinutes(now, 520)), userId: 'u_hamza', type: 'login', text: 'Signed in from a new phone', target: 'Security' })
   activities.sort((a, b) => +new Date(b.at) - +new Date(a.at))
-  return { approvals, leads, activities, tasks, chats, rules, notifications, plans, docs, expenseProjects, projectExpenses, officeExpenses }
+  return { approvals, leads, activities, tasks, chats, rules, notifications, plans, docs, expenseProjects, projectExpenses, officeExpenses, investors, bills }
 }

@@ -1,23 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Bell, ChevronDown, ExternalLink, KeyRound, LogOut, Map as MapIcon, Menu, Search, ShieldAlert, User as UserIcon, X } from 'lucide-react'
-import { useMe, useStore } from '../store/useStore'
+import { useMe, useProjects, useStore } from '../store/useStore'
 import { NAV, canAccess } from './nav'
 import { Avatar, Button, Field, Input, Loading, Modal, StageBadge, Toasts, cx } from '../components/ui'
 import { LIVE } from '../lib/supabase'
-import { ROLE_LABEL } from '../data/types'
+import { ROLE_LABEL, onBuiltinPlan } from '../data/types'
 import { ago, asset, prettyPhone } from '../lib/format'
 import { useAllUnits } from '../lib/units'
-import { SALES_PROJECTS } from '../data/seed'
 
 export default function AdminLayout() {
   const me = useMe()
   const booting = useStore(s => s.booting)
+  const investorId = useStore(s => s.investorSessionId)
+  const schemaOld = useStore(s => s.schemaOld)
   const loc = useLocation()
   const [mobileNav, setMobileNav] = useState(false)
   useEffect(() => setMobileNav(false), [loc.pathname])
   useTimedRules(me?.role === 'owner' || me?.role === 'manager')
   if (booting) return <Loading />
+  if (!me && investorId) return <Navigate to="/investor" replace /> // investors only have their own page
   if (!me) return <Navigate to="/admin/login" replace state={{ from: loc.pathname + loc.search }} />
   const section = loc.pathname.replace(/^\/admin\/?/, '').split('/')[0]
   const allowed = canAccess(me.role, section)
@@ -28,6 +30,7 @@ export default function AdminLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setMobileNav(true)} />
         <main className="scroll-thin flex-1 overflow-y-auto">
+          {schemaOld && me.role === 'owner' && <div className="flex items-start gap-2.5 border-b border-[#F0CFC9] bg-[#FDF3F1] px-5 py-3 text-[13px] text-[#8a2a1f]"><ShieldAlert size={17} className="mt-0.5 flex-none" /><span><b>The database needs one update.</b> New towns and high-rises, uploaded plans, bills and investors cannot be saved until the file <b>supabase/schema.sql</b> is run once more in Supabase (SQL editor → paste the file → Run), then reload this page. Everything else keeps working as before.</span></div>}
           {allowed ? <Outlet /> : <NoAccess />}
         </main>
       </div>
@@ -129,15 +132,17 @@ function GlobalSearch() {
   const [q, setQ] = useState(''); const [open, setOpen] = useState(false)
   const leads = useStore(s => s.leads)
   const units = useAllUnits()
+  const projects = useProjects()
+  const planProject = projects.find(p => p.hasMap)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { const f = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }; document.addEventListener('mousedown', f); return () => document.removeEventListener('mousedown', f) }, [])
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); box.current?.querySelector('input')?.focus() } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
   const sales = ['owner', 'manager', 'agent'].includes(me.role)
   const term = q.trim().toLowerCase()
   const leadHits = !term || !sales ? [] : leads.filter(l => (me.role === 'agent' ? l.assignedTo === me.id : true) && (l.name.toLowerCase().includes(term) || l.phone.replace(/\D/g, '').includes(term.replace(/\D/g, '') || '¤'))).slice(0, 5)
-  const unitHits = !term || me.role === 'pm' ? [] : units.filter(u => u.projectId !== 'fh' && u.number.toLowerCase().includes(term)).slice(0, 4)
+  const unitHits = !term || me.role === 'pm' ? [] : units.filter(u => !onBuiltinPlan(u) && u.number.toLowerCase().includes(term)).slice(0, 4)
   const plotNo = /^\d{1,4}[a-z]?$/i.test(term) ? term.toUpperCase() : ''
-  const plotCount = plotNo ? units.filter(u => u.projectId === 'fh' && u.number === `Plot ${plotNo}`).length : 0
+  const plotCount = plotNo ? units.filter(u => onBuiltinPlan(u) && u.number === `Plot ${plotNo}`).length : 0
   const go = (to: string) => { setOpen(false); setQ(''); nav(to) }
   const hasResults = leadHits.length || unitHits.length || plotCount
   return (
@@ -150,11 +155,11 @@ function GlobalSearch() {
       {open && term && (
         <div className="animate-pop absolute left-0 right-0 top-12 z-30 overflow-hidden rounded-xl border border-line bg-white shadow-pop">
           {!hasResults && <p className="px-4 py-5 text-sm text-[#8b8f88]">No matches for "{q}".</p>}
-          {plotCount > 0 && <button onClick={() => go(`/admin/master-plans?q=${encodeURIComponent(plotNo)}`)} className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-brand-50"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gold-100 text-gold-700"><MapIcon size={16} /></span><span><b>Plot {plotNo}</b> on the Faisal Hills master plan<span className="block text-xs text-[#8b8f88]">{plotCount} match{plotCount > 1 ? 'es' : ''} across blocks</span></span></button>}
+          {plotCount > 0 && <button onClick={() => go(`/admin/master-plans?p=${planProject?.id || ''}&q=${encodeURIComponent(plotNo)}`)} className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-brand-50"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gold-100 text-gold-700"><MapIcon size={16} /></span><span><b>Plot {plotNo}</b> on the {planProject?.name || ''} master plan<span className="block text-xs text-[#8b8f88]">{plotCount} match{plotCount > 1 ? 'es' : ''} across blocks</span></span></button>}
           {leadHits.length > 0 && <p className="border-t border-line bg-[#FAF9F6] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#9a9f98]">Clients</p>}
           {leadHits.map(l => <button key={l.id} onClick={() => go(`/admin/lead/${l.id}`)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-brand-50"><Avatar name={l.name} size={28} color="#6C8E75" /><span className="min-w-0 flex-1"><b>{l.name}</b><span className="block text-xs text-[#8b8f88]">{prettyPhone(l.phone)} · {l.interest}</span></span><StageBadge stage={l.stage} /></button>)}
           {unitHits.length > 0 && <p className="border-t border-line bg-[#FAF9F6] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#9a9f98]">Units</p>}
-          {unitHits.map(u => <button key={u.key} onClick={() => go(`/admin/inventory?unit=${encodeURIComponent(u.key)}`)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-brand-50"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-[10px] font-bold text-brand-600">{u.category[0]}</span><span><b>{u.number}</b><span className="block text-xs text-[#8b8f88]">{SALES_PROJECTS.find(p => p.id === u.projectId)?.name} · {u.area.toLocaleString()} sq ft</span></span></button>)}
+          {unitHits.map(u => <button key={u.key} onClick={() => go(`/admin/inventory?unit=${encodeURIComponent(u.key)}`)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-brand-50"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-[10px] font-bold text-brand-600">{u.category[0]}</span><span><b>{u.number}</b><span className="block text-xs text-[#8b8f88]">{projects.find(p => p.id === u.projectId)?.name} · {u.area.toLocaleString()} sq ft</span></span></button>)}
         </div>
       )}
     </div>

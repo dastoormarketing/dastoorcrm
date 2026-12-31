@@ -5,6 +5,7 @@
  */
 import * as adminUsers from '../api/admin-users.js'
 import * as cron from '../api/cron.js'
+import * as investors from '../api/investors.js'
 import * as leads from '../api/leads.js'
 
 type Handler = (req: Request) => Promise<Response> | Response
@@ -13,6 +14,7 @@ type Module = Partial<Record<'GET' | 'POST' | 'OPTIONS', Handler>>
 const routes: Record<string, Module> = {
   '/api/admin-users': adminUsers,
   '/api/cron': cron,
+  '/api/investors': investors,
   '/api/leads': leads,
 }
 

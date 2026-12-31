@@ -3,12 +3,11 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Bar as RBar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { isSameMonth, isToday } from 'date-fns'
 import { ArrowRight, CalendarDays, Clock, FileText, HardHat, Inbox, MessageCircle, Receipt, TrendingUp, Users, Wallet } from 'lucide-react'
-import { useMe, useStore, useUserName } from '../../store/useStore'
+import { useMe, useProjects, useStore, useUserName } from '../../store/useStore'
 import { Avatar, Badge, Bar, Button, Card, PageHeader, StageBadge, Stat, cx } from '../../components/ui'
 import { agentStats, dailySeries, isThisWeek, leadsThisMonth } from '../../lib/metrics'
 import { ago, dayLabel, n0, pkr, pkrShort } from '../../lib/format'
 import { useAllUnits } from '../../lib/units'
-import { SALES_PROJECTS } from '../../data/seed'
 import { SOURCE_LABEL, STAGE_LABEL, type LeadSource, type Stage } from '../../data/types'
 
 const SRC_COLOR: Record<LeadSource, string> = { facebook: '#3B5FB0', instagram: '#C2477F', whatsapp: '#2E9A57', own: '#B8963E', website: '#8A918B', portal: '#5B7B8C' }
@@ -24,6 +23,7 @@ export default function Overview() {
 
 function OwnerOverview() {
   const me = useMe()!
+  const projects = useProjects()
   const nav = useNavigate()
   const { leads, users, activities, tasks, approvals, officeExpenses, projectExpenses, expenseProjects } = useStore()
   const name = useUserName()
@@ -71,7 +71,7 @@ function OwnerOverview() {
           <div className="space-y-2">{funnel.map(({ st, n }, i) => <Link to="/admin/pipeline" key={st} className="flex items-center gap-3 text-sm hover:opacity-80"><span className="w-24 flex-none">{STAGE_LABEL[st]}</span><div className="h-5 flex-1"><div className="h-full rounded" style={{ width: `${Math.max(3, n / funnelMax * 100)}%`, background: '#3F6B4A', opacity: 1 - i * 0.11 }} /></div><span className="num w-10 text-right font-bold">{n}</span></Link>)}</div>
         </Card>
         <Card title="Inventory" action={<Link to="/admin/inventory" className="hover:underline">Open →</Link>}>
-          <div className="space-y-4">{SALES_PROJECTS.map(p => { const us = units.filter(u => u.projectId === p.id); const c = (s: string) => us.filter(u => u.status === s).length; return (
+          <div className="space-y-4">{projects.map(p => { const us = units.filter(u => u.projectId === p.id); const c = (s: string) => us.filter(u => u.status === s).length; return (
             <div key={p.id}><div className="mb-1.5 flex justify-between text-sm"><b>{p.name}</b><span className="text-xs text-[#888]">{n0(c('available'))} available</span></div>
               <div className="flex h-2.5 overflow-hidden rounded-full"><i style={{ flex: c('available'), background: '#7FB28C' }} /><i style={{ flex: c('hold'), background: '#E3B24F' }} /><i style={{ flex: c('booked') + c('sold'), background: '#1E3A24' }} /></div></div>) })}
             <div className="flex gap-3 text-[11px] text-[#888]"><span><span className="text-[#7FB28C]">■</span> Available</span><span><span className="text-[#E3B24F]">■</span> On hold</span><span><span className="text-brand-700">■</span> Booked / sold</span></div>
@@ -98,7 +98,7 @@ function OwnerOverview() {
           </Card>
           <Card title="Construction projects" action={<Link to="/admin/projects" className="hover:underline">Open →</Link>}>
             <div className="space-y-4">{expenseProjects.map(p => { const spent = projectExpenses.filter(e => e.projectId === p.id).reduce((s, e) => s + e.amount, 0); return (
-              <Link key={p.id} to={`/admin/projects/${p.id}`} className="block hover:opacity-80"><div className="mb-1.5 flex justify-between text-sm"><b className="flex items-center gap-2"><HardHat size={14} className="text-gold-600" />{p.name}</b><span className="num text-xs text-[#888]">{pkrShort(spent)} of {pkrShort(p.budget)}</span></div><Bar value={spent} max={p.budget} color={spent / p.budget > 0.9 ? '#B23B2E' : p.color} /></Link>) })}</div>
+              <Link key={p.id} to={`/admin/projects/${p.id}`} className="block hover:opacity-80"><div className="mb-1.5 flex justify-between text-sm"><b className="flex items-center gap-2"><HardHat size={14} className="text-gold-600" />{p.name}</b><span className="num text-xs text-[#888]">{pkrShort(spent)}{p.budget ? ` of ${pkrShort(p.budget)}` : ' spent'}{p.sale ? ` · sold for ${pkrShort(p.sale.price)}` : p.status === 'completed' ? ' · completed' : ''}</span></div>{p.budget > 0 && <Bar value={spent} max={p.budget} color={spent / p.budget > 0.9 ? '#B23B2E' : p.color} />}</Link>) })}</div>
           </Card>
         </div>
       )}

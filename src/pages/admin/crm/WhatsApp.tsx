@@ -7,7 +7,7 @@ import { downloadPlan } from '../../../lib/docs'
 import { fmtTime, prettyPhone, dayLabel } from '../../../lib/format'
 import { plotSnapshot } from '../../../lib/snapshot'
 import { useAllUnits } from '../../../lib/units'
-import { STAGE_LABEL, STAGES, type Stage } from '../../../data/types'
+import { STAGE_LABEL, STAGES, onBuiltinPlan, type Stage } from '../../../data/types'
 import { LIVE } from '../../../lib/supabase'
 
 const SAVED = [
@@ -48,7 +48,7 @@ export default function WhatsApp() {
   const send = () => { if (!lead || !text.trim()) return; sendChat(lead.id, text.trim(), me.id); setText('') }
   const logReply = () => { if (!lead || !text.trim()) return; logClientReply(lead.id, text.trim(), me.id); setText(''); toast('Client reply saved on the lead') }
   const leadPlans = plans.filter(p => p.leadId === sel && p.status === 'issued')
-  const plotHits = plotQ.trim() ? units.filter(u => u.projectId === 'fh' && u.number === `Plot ${plotQ.trim().toUpperCase()}`).slice(0, 8) : []
+  const plotHits = plotQ.trim() ? units.filter(u => onBuiltinPlan(u) && u.number === `Plot ${plotQ.trim().toUpperCase()}`).slice(0, 8) : []
   return (
     <div className="flex h-[calc(100vh-64px)]">
       <aside className={cx('w-full flex-none flex-col border-r border-line bg-white md:flex md:w-[320px]', sel ? 'hidden' : 'flex')}>

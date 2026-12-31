@@ -1,20 +1,34 @@
 import { MAP_H, MAP_SRC, MAP_W } from './units'
+import { mapImageUrl } from './maps'
 
-let imgPromise: Promise<HTMLImageElement> | null = null
-export function loadMapImage() {
-  if (!imgPromise) imgPromise = new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = MAP_SRC() })
-  return imgPromise
+const images = new Map<string, Promise<HTMLImageElement>>()
+function loadImage(key: string, src: () => string | Promise<string>) {
+  if (!images.has(key)) {
+    const p = (async () => { const url = await src(); return new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('The plan picture could not be loaded')); i.src = url }) })()
+    p.catch(() => images.delete(key))
+    images.set(key, p)
+  }
+  return images.get(key)!
 }
+export const loadMapImage = () => loadImage('builtin', MAP_SRC)
 
-/** A close-up of the master plan around a plot, with the plot circled in gold. Used on screen and in the PDF. */
-export async function plotSnapshot(x: number, y: number, label: string, w = 760, h = 470): Promise<string> {
-  const img = await loadMapImage()
-  const scale = 2.2 // output pixels per map pixel, for a sharp print
+/**
+ * A close-up of a plan around one unit, with the unit circled in gold. Used on screen and in the PDF.
+ * mapId = an uploaded sheet; without it the built-in master plan is used.
+ */
+export async function plotSnapshot(x: number, y: number, label: string, w = 760, h = 470, mapId?: string): Promise<string> {
+  const img = mapId ? await loadImage(mapId, () => mapImageUrl(mapId)) : await loadMapImage()
+  const fullW = mapId ? img.naturalWidth : MAP_W, fullH = mapId ? img.naturalHeight : MAP_H
+  // output pixels per plan pixel: the big master plan is shown closer than a single uploaded sheet, where the
+  // close-up covers about a third of the sheet so the surroundings stay recognisable
+  let scale = mapId ? Math.max(w / (fullW * 0.36), h / (fullH * 0.36)) : 2.2
+  scale = Math.max(scale, w / fullW, h / fullH) // never crop past the edges of a small sheet
   const sw = w / scale, sh = h / scale
-  const sx = Math.max(0, Math.min(MAP_W - sw, x - sw / 2)), sy = Math.max(0, Math.min(MAP_H - sh, y - sh / 2))
+  const sx = Math.max(0, Math.min(fullW - sw, x - sw / 2)), sy = Math.max(0, Math.min(fullH - sh, y - sh / 2))
   const c = document.createElement('canvas'); c.width = w; c.height = h
   const g = c.getContext('2d')!
   g.imageSmoothingQuality = 'high'
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h)
   g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h)
   g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, 0, w, h)
   const px = (x - sx) * scale, py = (y - sy) * scale

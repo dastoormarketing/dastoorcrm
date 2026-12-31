@@ -61,7 +61,7 @@ export const POST = handle(async req => {
   const lead: IncomingLead = {
     name: String(body.name || body.full_name || ''), phone: String(body.phone || body.mobile || body.phone_number || ''),
     source: SOURCES.includes(src) ? src : 'website', campaign: body.campaign ? String(body.campaign) : src === 'website' ? 'dastoor.pk contact form' : '',
-    projectId: ['fh', 'fj', 'hr'].includes(body.projectId || body.project) ? (body.projectId || body.project) : projectFrom(body.project, body.campaign, body.interest),
+    projectId: String(body.projectId || body.project || '') || undefined, // matched against the current projects in ingestLead (id or name)
     interest: body.interest ? String(body.interest) : undefined, budget: body.budget ? String(body.budget) : undefined, city: body.city ? String(body.city) : undefined, form: extra,
   }
   return json({ ok: true, ...(await ingestLead(db(), lead)) })

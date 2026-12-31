@@ -3,10 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { format, addDays, setHours, setMinutes } from 'date-fns'
 import { ArrowLeft, CalendarDays, Download, FileText, Flame, Inbox, MessageCircle, Phone, StickyNote, UserCheck, X, Users, AlertTriangle, CheckCircle2, ArrowRight } from 'lucide-react'
 import { Avatar, Badge, Button, Card, Field, Input, Modal, Select, SourceChip, StageBadge, Textarea, cx } from '../../../components/ui'
-import { useMe, useStore, useUserName } from '../../../store/useStore'
+import { useMe, useProjects, useStore, useUserName } from '../../../store/useStore'
 import { ago, fmtDate, dayLabel, prettyPhone, maskPhone, pkrShort } from '../../../lib/format'
 import { downloadPlan } from '../../../lib/docs'
-import { SALES_PROJECTS } from '../../../data/seed'
 import { LOST_REASONS, STAGE_LABEL, type ActivityType, type Stage } from '../../../data/types'
 
 const STEPS: Stage[] = ['new', 'contacted', 'interested', 'visit', 'negotiation', 'booked']
@@ -15,6 +14,7 @@ const ICON: Partial<Record<ActivityType, [any, string]>> = { created: [Inbox, '#
 export default function LeadDetail() {
   const { id } = useParams()
   const me = useMe()!
+  const projects = useProjects()
   const nav = useNavigate()
   const { leads, users, activities, plans, chats, setStage, logContact, setFollowUp, assignLeads, updateLead, toast } = useStore()
   const name = useUserName()
@@ -29,7 +29,7 @@ export default function LeadDetail() {
   const feed = activities.filter(a => a.leadId === lead.id)
   const leadPlans = plans.filter(p => p.leadId === lead.id)
   const unread = chats.filter(c => c.leadId === lead.id && c.from === 'client' && !c.read).length
-  const proj = SALES_PROJECTS.find(p => p.id === lead.projectId)
+  const proj = projects.find(p => p.id === lead.projectId)
   const stepIdx = STEPS.indexOf(lead.stage)
   const openFu = (type: 'call' | 'visit' | 'whatsapp' = 'call') => { setFuType(type); setFuAt(format(setMinutes(setHours(addDays(new Date(), 1), type === 'visit' ? 11 : 18), 0), "yyyy-MM-dd'T'HH:mm")); setFuNote(type === 'visit' ? `Site visit · ${lead.interest}` : ''); setFu(true) }
   const post = () => {

@@ -53,12 +53,23 @@ export type Rule = {
 
 export type Notification = { id: string; to: string; at: string; text: string; kind: 'alert' | 'approval' | 'lead' | 'info' | 'duplicate'; read: boolean; link?: string }
 
-export type SalesProject = { id: string; name: string; developer: string; kind: 'plots' | 'tower'; location: string; hasMap?: boolean }
+/** One page of a project's uploaded map or floor plan (the picture itself is stored as a file under this id). */
+export type MapSheet = { id: string; name: string; w: number; h: number }
+/**
+ * A town (plots) or a high-rise (tower) that Dastoor sells. hasMap = the built-in Faisal Hills master plan;
+ * maps = plans uploaded in the dashboard (PDF pages or pictures) that units can be pinned on.
+ */
+export type SalesProject = { id: string; name: string; developer: string; kind: 'plots' | 'tower'; location: string; hasMap?: boolean; maps?: MapSheet[]; createdAt?: string }
 export type UnitStatus = 'available' | 'hold' | 'booked' | 'sold'
 export const UNIT_STATUS_LABEL: Record<UnitStatus, string> = { available: 'Available', hold: 'On hold', booked: 'Booked', sold: 'Sold' }
 
-/** manual = added by hand in Inventory (can be edited or removed there) */
-export type Unit = { key: string; projectId: string; number: string; category: string; area: number; floor?: string; corner?: boolean; status: UnitStatus; x?: number; y?: number; manual?: boolean }
+/**
+ * manual = added by hand in Inventory. x / y = where the unit is on a plan: on the built-in master plan when
+ * mapId is empty, otherwise on the uploaded sheet with that id.
+ */
+export type Unit = { key: string; projectId: string; number: string; category: string; area: number; floor?: string; corner?: boolean; status: UnitStatus; x?: number; y?: number; mapId?: string; manual?: boolean }
+/** True for a plot read from the built-in master plan (these are not edited by hand). */
+export const onBuiltinPlan = (u: { x?: number; mapId?: string }) => u.x != null && !u.mapId
 export type UnitOverride = { status: UnitStatus; heldBy?: string; leadId?: string; until?: string }
 
 export type PriceRow = { id: string; projectId: string; category: string; rate: number; discount: number; downPct: number; months: number; possessionPct: number }
@@ -69,16 +80,48 @@ export type PaymentPlan = {
   milestones: Milestone[]; adjustments: Adjustment[]; extras: Extra[]
   leadId?: string; clientName: string; createdBy: string; createdAt: string
   status: 'issued' | 'pending' | 'declined'; net: number; mapX?: number; mapY?: number; opened?: boolean
+  /** uploaded sheet the map picture is taken from (empty = built-in master plan) */
+  mapId?: string
+  /** kept on the plan so it still prints after a project is renamed or removed, and for properties not in the inventory */
+  projectName?: string; developer?: string
+  /** a total price typed directly (then `discount` is a total in PKR, not per sq ft) */
+  lumpSum?: number
 }
 
-export type Approval = { id: string; planId: string; requestedBy: string; at: string; discount: number; limit: number; status: 'pending' | 'approved' | 'declined' }
+/** flat = the discount is a total in PKR (plan made from a total price), not per sq ft */
+export type Approval = { id: string; planId: string; requestedBy: string; at: string; discount: number; limit: number; status: 'pending' | 'approved' | 'declined'; flat?: boolean }
 
 export type Doc = { id: string; name: string; projectId: string; unitKey?: string; category: string; size: string; by: string; at: string; planId?: string; file?: string; stored?: boolean }
 
 /** budget 0 = no budget set (e.g. an old project entered afterwards); endDate = completion date of a completed project */
-export type ExpenseProject = { id: string; name: string; location: string; managerId: string; budget: number; startDate: string; endDate?: string; status: 'active' | 'on hold' | 'completed'; color: string; description: string }
+export type ProjectSale = { price: number; date: string; buyer?: string; note?: string }
+/** investorId = built with this investor's money; sale = the project was sold (the profit is then shared with the investor) */
+export type ExpenseProject = { id: string; name: string; location: string; managerId: string; budget: number; startDate: string; endDate?: string; status: 'active' | 'on hold' | 'completed'; color: string; description: string; investorId?: string; sale?: ProjectSale | null }
 export const SITE_CATEGORIES = ['Cement', 'Steel', 'Bricks & blocks', 'Sand & crush', 'Labour', 'Machinery', 'Electrical', 'Plumbing', 'Tiles & marble', 'Wood', 'Grills & gate', 'Ceiling', 'Aluminum', 'Paint', 'Transport', 'Misc'] as const
 export type ProjectExpense = { id: string; projectId: string; date: string; category: string; description: string; vendor: string; amount: number; paidVia: 'Cash' | 'Bank' | 'Cheque'; enteredBy: string; createdAt: string; receiptId?: string }
 
 export const OFFICE_CATEGORIES = ['Rent', 'Salaries', 'Utilities', 'Internet & phone', 'Tea & refreshments', 'Fuel & travel', 'Stationery & printing', 'Marketing & ads', 'Repairs & maintenance', 'Misc'] as const
 export type OfficeExpense = { id: string; date: string; category: string; description: string; amount: number; paidVia: 'Cash' | 'Bank' | 'Cheque'; enteredBy: string; createdAt: string; receiptId?: string }
+
+/** Money an investor gave (contributions) or was paid back (payouts). */
+export type MoneyEntry = { id: string; date: string; amount: number; note?: string }
+/**
+ * An investor. They sign in with loginEmail and see only their own account, read-only.
+ * password is kept only in the offline demo (in live mode Supabase Auth holds it). notes are never shown to the investor.
+ */
+export type Investor = {
+  id: string; name: string; phone?: string; email?: string; address?: string; notes?: string
+  loginEmail: string; authId?: string; password?: string; active: boolean; createdAt: string; createdBy?: string
+  contributions: MoneyEntry[]; payouts: MoneyEntry[]
+}
+
+export const BILL_KINDS = ['Bill', 'Invoice', 'Receipt', 'Quotation'] as const
+export type BillKind = typeof BILL_KINDS[number]
+export type BillItem = { id: string; description: string; qty: number; rate: number }
+/** total = sum of the lines minus the discount; paid = amount already received */
+export type Bill = {
+  id: string; ref: string; kind: BillKind; date: string; dueDate?: string
+  clientName: string; clientPhone?: string; clientAddress?: string; subject?: string
+  items: BillItem[]; discount: number; paid: number; notes?: string
+  total: number; createdBy: string; createdAt: string
+}

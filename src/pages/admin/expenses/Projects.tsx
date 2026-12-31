@@ -31,7 +31,7 @@ export function projectStats(rows: { date: string; amount: number }[], startDate
 export default function Projects() {
   const me = useMe()!
   const nav = useNavigate()
-  const { expenseProjects, projectExpenses, users, addExpenseProject, saveProjectExpense, toast } = useStore()
+  const { expenseProjects, projectExpenses, users, investors, addExpenseProject, saveProjectExpense, toast } = useStore()
   const name = useUserName()
   const isPM = me.role === 'pm'
   const projects = expenseProjects.filter(p => !isPM || p.managerId === me.id)
@@ -39,7 +39,7 @@ export default function Projects() {
   const [add, setAdd] = useState(false)
   const [np, setNp] = useState(false)
   const pms = users.filter(u => u.role === 'pm' && u.active)
-  const blank = () => ({ name: '', location: '', managerId: pms[0]?.id || me.id, budget: '', startDate: format(new Date(), 'yyyy-MM-dd'), endDate: format(new Date(), 'yyyy-MM-dd'), status: 'active' as ExpenseProject['status'], description: '' })
+  const blank = () => ({ name: '', location: '', managerId: pms[0]?.id || me.id, budget: '', startDate: format(new Date(), 'yyyy-MM-dd'), endDate: format(new Date(), 'yyyy-MM-dd'), status: 'active' as ExpenseProject['status'], description: '', investorId: '' })
   const [f, setF] = useState(blank())
   const [show, setShow] = useState<'open' | 'completed' | 'all'>('open')
   const shown = projects.filter(p => show === 'all' || (show === 'completed' ? p.status === 'completed' : p.status !== 'completed'))
@@ -49,7 +49,7 @@ export default function Projects() {
   const createProject = () => {
     if (!f.name.trim() || !f.managerId) return toast('Add the project name and who manages it', 'warn')
     if (f.status === 'completed' && f.endDate < f.startDate) return toast('The completion date is before the start date', 'warn')
-    const id = addExpenseProject({ name: f.name.trim(), location: f.location, managerId: f.managerId, budget: +f.budget.replace(/\D/g, '') || 0, startDate: new Date(`${f.startDate}T12:00:00`).toISOString(), ...(f.status === 'completed' ? { endDate: new Date(`${f.endDate}T12:00:00`).toISOString() } : {}), status: f.status, color: ['#1E3A24', '#B8963E', '#2F6FB0', '#7A5BA8', '#1F8A70'][expenseProjects.length % 5], description: f.description }, me.id)
+    const id = addExpenseProject({ name: f.name.trim(), location: f.location, managerId: f.managerId, budget: +f.budget.replace(/\D/g, '') || 0, startDate: new Date(`${f.startDate}T12:00:00`).toISOString(), ...(f.status === 'completed' ? { endDate: new Date(`${f.endDate}T12:00:00`).toISOString() } : {}), status: f.status, color: ['#1E3A24', '#B8963E', '#2F6FB0', '#7A5BA8', '#1F8A70'][expenseProjects.length % 5], description: f.description, ...(f.investorId ? { investorId: f.investorId } : {}) }, me.id)
     setNp(false); toast('Project created'); nav(`/admin/projects/${id}`)
   }
   return (
@@ -73,7 +73,8 @@ export default function Projects() {
               <Link key={p.id} to={`/admin/projects/${p.id}`} className="card group block overflow-hidden transition hover:-translate-y-0.5 hover:shadow-pop">
                 <div className="h-1.5" style={{ background: p.color }} />
                 <div className="p-5">
-                  <div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-extrabold text-brand-700 group-hover:underline">{p.name}</h3><p className="mt-0.5 flex items-center gap-1 text-xs text-[#888]"><MapPin size={12} />{p.location}</p></div><Badge tone={p.status === 'active' ? 'green' : p.status === 'completed' ? 'dark' : 'amber'}>{p.status === 'active' ? 'Active' : p.status === 'completed' ? 'Completed' : 'On hold'}</Badge></div>
+                  <div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-extrabold text-brand-700 group-hover:underline">{p.name}</h3><p className="mt-0.5 flex items-center gap-1 text-xs text-[#888]"><MapPin size={12} />{p.location}</p></div><span className="flex flex-none flex-col items-end gap-1"><Badge tone={p.status === 'active' ? 'green' : p.status === 'completed' ? 'dark' : 'amber'}>{p.status === 'active' ? 'Active' : p.status === 'completed' ? 'Completed' : 'On hold'}</Badge>{me.role === 'owner' && p.sale && <Badge tone="gold">Sold · {pkrShort(p.sale.price)}</Badge>}</span></div>
+                  {me.role === 'owner' && p.investorId && <p className="mt-1.5 text-xs font-semibold text-gold-700">Investor: {investors.find(i => i.id === p.investorId)?.name || 'removed'}</p>}
                   <div className="mt-4 flex items-end justify-between"><div><p className="text-[11px] text-[#888]">Spent so far</p><p className="num text-2xl font-extrabold text-brand-700">{pkrShort(s.total)}</p></div>{p.budget ? <p className="text-right text-xs text-[#888]">of {pkrShort(p.budget)} budget<br /><b className={pct > 90 ? 'text-[#B23B2E]' : 'text-brand-700'}>{pct.toFixed(0)}% used</b></p> : <p className="text-right text-xs text-[#888]">{p.status === 'completed' ? <>Completed{p.endDate ? <><br /><b className="text-brand-700">{fmtDate(p.endDate)}</b></> : ''}</> : 'No budget set'}</p>}</div>
                   {p.budget > 0 && <div className="mt-2"><Bar value={s.total} max={p.budget} color={pct > 90 ? '#B23B2E' : p.color} h={8} /></div>}
                   <div className="mt-3 h-12"><ResponsiveContainer><AreaChart data={spark}><Area type="monotone" dataKey="total" stroke={p.color} fill={p.color} fillOpacity={0.12} strokeWidth={2} /></AreaChart></ResponsiveContainer></div>
@@ -96,6 +97,7 @@ export default function Projects() {
           <Field label="Project name"><Input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Dastoor Heights" autoFocus /></Field>
           <Field label="Location"><Input value={f.location} onChange={e => setF({ ...f, location: e.target.value })} /></Field>
           <Field label="Project manager" hint={pms.length ? 'They record its spending and see only their own projects' : 'No project manager accounts yet: add one in Settings → Team accounts with the role "Project manager"'}><Select value={f.managerId} onChange={e => setF({ ...f, managerId: e.target.value })}>{pms.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}<option value={me.id}>{me.name} (owner, no separate manager)</option></Select></Field>
+          {me.role === 'owner' && <Field label="Built with an investor's money?" hint={investors.length ? 'The investor sees this project and its spending in their account. When it is sold, the profit is split 50 / 50 with them.' : 'No investors yet. Add one in Investors, then link the project there or here.'}><Select value={f.investorId} onChange={e => setF({ ...f, investorId: e.target.value })}><option value="">No, Dastoor's own money</option>{investors.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</Select></Field>}
           <Field label="Status"><div className="flex gap-1.5">{([['active', 'Active'], ['on hold', 'On hold'], ['completed', 'Completed (old project)']] as const).map(([v, l]) => <button type="button" key={v} onClick={() => setF({ ...f, status: v })} className={`flex-1 rounded-lg border px-2 py-2 text-xs font-semibold ${f.status === v ? 'border-brand-700 bg-brand-50 text-brand-700' : 'border-line text-[#666]'}`}>{l}</button>)}</div></Field>
           <div className="grid gap-3 sm:grid-cols-2"><Field label="Start date"><Input type="date" value={f.startDate} max={format(new Date(), 'yyyy-MM-dd')} onChange={e => setF({ ...f, startDate: e.target.value })} /></Field>{f.status === 'completed' && <Field label="Completion date"><Input type="date" value={f.endDate} min={f.startDate} max={format(new Date(), 'yyyy-MM-dd')} onChange={e => setF({ ...f, endDate: e.target.value })} /></Field>}</div>
           <Field label="Budget (PKR) · optional" hint="The total you plan to spend on this site. The dashboard then shows how much of it is used and warns at 90%. Leave it empty if there was no fixed budget."><Input value={f.budget} onChange={e => { const d = e.target.value.replace(/\D/g, ''); setF({ ...f, budget: d ? Number(d).toLocaleString('en-PK') : '' }) }} inputMode="numeric" placeholder="e.g. 50,000,000" /></Field>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { asset } from './format'
 import { useStore } from '../store/useStore'
 import { LIVE } from './supabase'
-import { PLOT_AREAS, PLOT_CATEGORIES, rng } from '../data/seed'
+import { BUILTIN_PLAN_ID, PLOT_AREAS, PLOT_CATEGORIES, rng } from '../data/seed'
 import type { Unit, UnitStatus } from '../data/types'
 
 export const MAP_W = 5280
@@ -34,15 +34,18 @@ export function grid(x: number, y: number) {
   return `${'ABCDEFGHJKLM'[Math.min(11, Math.floor(x / (MAP_W / 12)))]}${Math.min(8, Math.floor(y / (MAP_H / 8)) + 1)}`
 }
 
-export function usePlots() {
+export function usePlots(wanted = true) {
   const [plots, setPlots] = useState<Unit[] | null>(cache)
-  useEffect(() => { if (!cache) loadPlots().then(setPlots) }, [])
+  useEffect(() => { if (wanted && !cache) loadPlots().then(setPlots) }, [wanted])
   return plots
 }
 
 /** Every unit of every project with today's status (seed status + changes made in the app). */
 export function useAllUnits() {
-  const plots = usePlots()
+  // the built-in master plan's plots belong to the project marked hasMap; they go when that project is deleted
+  const builtin = useStore(s => s.salesProjects.some(p => p.hasMap && p.id === BUILTIN_PLAN_ID))
+  const loaded = usePlots(builtin)
+  const plots = builtin ? loaded : null
   const tower = useStore(s => s.towerUnits)
   const overrides = useStore(s => s.unitOverrides)
   return useMemo(() => {

@@ -12,7 +12,9 @@ const DEMO_CODE = '481205'
 export default function Login() {
   const me = useMe()
   const users = useStore(s => s.users)
-  const login = useStore(s => s.login); const logout = useStore(s => s.logout)
+  const login = useStore(s => s.login); const logout = useStore(s => s.logout); const loginInvestor = useStore(s => s.loginInvestor)
+  const investorId = useStore(s => s.investorSessionId)
+  const demoInvestor = useStore(s => s.investors.find(i => i.active && i.password))
   const nav = useNavigate(); const loc = useLocation() as any
   const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [show, setShow] = useState(false)
   const [remember, setRemember] = useState(true)
@@ -22,6 +24,7 @@ export default function Login() {
   const [busy, setBusy] = useState(false)
   const booting = useStore(s => s.booting)
   if (booting) return <Loading />
+  if (investorId) return <Navigate to="/investor" replace /> // an investor has their own page
   if (me && !otpFor) return <Navigate to={loc.state?.from || '/admin/overview'} replace />
 
   const submit = async (e: React.FormEvent) => {
@@ -34,9 +37,10 @@ export default function Login() {
       const problem = await liveSignIn(email, pw, remember)
       setBusy(false)
       if (problem) { setAttempts(a => a + 1); return setErr(problem) }
-      return nav(loc.state?.from || '/admin/overview', { replace: true })
+      return nav(useStore.getState().investorSessionId ? '/investor' : loc.state?.from || '/admin/overview', { replace: true })
     }
     const u = login(email, pw)
+    if (!u && loginInvestor(email, pw)) return nav('/investor', { replace: true })
     if (!u) { setAttempts(a => a + 1); return setErr(users.find(x => x.email === email.trim().toLowerCase() && !x.active) ? 'This account has been deactivated.' : 'Mobile number, email or password is not correct.') }
     setErr('')
     if (u.role === 'owner' || u.role === 'manager') { logout(); setOtpFor(u) } // second step for owner and manager
@@ -82,6 +86,9 @@ export default function Login() {
                       <span><b className="text-brand-700">{ROLE_LABEL[u.role]}</b> <span className="text-[#8b8f88]">· {u.name}</span></span>{email === u.email && <Check size={15} className="text-gold-600" />}
                     </button>
                   ))}
+                  {demoInvestor && <button type="button" onClick={() => { setEmail(demoInvestor.loginEmail); setPw(demoInvestor.password!); setErr('') }} className={cx('flex items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] transition hover:bg-white', email === demoInvestor.loginEmail && 'bg-white ring-1 ring-gold-300')}>
+                    <span><b className="text-brand-700">Investor</b> <span className="text-[#8b8f88]">· {demoInvestor.name} (sees only their own account)</span></span>{email === demoInvestor.loginEmail && <Check size={15} className="text-gold-600" />}
+                  </button>}
                 </div>
               </div>}
             </>

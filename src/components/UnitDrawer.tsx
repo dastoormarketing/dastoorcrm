@@ -2,10 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Clock, Copy, Download, FileText, Lock, MapPin, Share2 } from 'lucide-react'
 import { Badge, Button, Drawer, Field, Modal, Select, StatusBadge } from './ui'
-import { useMe, useStore, useUserName } from '../store/useStore'
-import { SALES_PROJECTS } from '../data/seed'
+import { useMe, useProjects, useStore, useUserName } from '../store/useStore'
 import type { Unit, UnitStatus } from '../data/types'
-import { UNIT_STATUS_LABEL } from '../data/types'
+import { UNIT_STATUS_LABEL, onBuiltinPlan } from '../data/types'
 import { plotSnapshot } from '../lib/snapshot'
 import { ago, dayLabel, n0, pkr } from '../lib/format'
 import { grid, useAllUnits } from '../lib/units'
@@ -21,13 +20,17 @@ export default function UnitDrawer({ unit: given, onClose }: { unit: Unit | null
   const all = useAllUnits()
   const unit = given ? all.find(u => u.key === given.key) || given : null
   const nav = useNavigate()
+  const salesProjects = useProjects()
   const { priceList, unitOverrides, leads, docs, activities, setUnitStatus, toast } = useStore()
   const name = useUserName()
   const [snap, setSnap] = useState<string>('')
   const [holdOpen, setHoldOpen] = useState(false); const [holdLead, setHoldLead] = useState('')
   const [statusOpen, setStatusOpen] = useState(false); const [newStatus, setNewStatus] = useState<UnitStatus>('available')
-  useEffect(() => { setSnap(''); if (unit?.x != null) plotSnapshot(unit.x, unit.y!, unit.number).then(setSnap) }, [unit?.key])
-  const project = SALES_PROJECTS.find(p => p.id === unit?.projectId)
+  useEffect(() => { setSnap(''); if (unit?.x != null) plotSnapshot(unit.x, unit.y!, unit.number, 760, 470, unit.mapId).then(setSnap, () => setSnap('')) }, [unit?.key, unit?.x, unit?.y, unit?.mapId])
+  const project = salesProjects.find(p => p.id === unit?.projectId)
+  const sheet = project?.maps?.find(m => m.id === unit?.mapId)
+  // a unit pinned on a sheet that has since been removed has no picture any more
+  const onPlan = !!unit && unit.x != null && (onBuiltinPlan(unit) ? !!project?.hasMap : !!sheet)
   const price = unit ? priceFor(priceList, unit) : undefined
   const ov = unit ? unitOverrides[unit.key] : undefined
   const label = unit ? `${unit.number} · ${project?.name}` : ''
@@ -35,7 +38,9 @@ export default function UnitDrawer({ unit: given, onClose }: { unit: Unit | null
   const myLeads = leads.filter(l => (me.role === 'agent' ? l.assignedTo === me.id : true) && !['booked', 'lost'].includes(l.stage))
   if (!unit) return null
   const canStatus = me.role === 'owner' || me.role === 'manager' || me.role === 'admin'
+  // payment plans are made for high-rise units only; plots in a town do not get one
   const canSell = ['owner', 'manager', 'agent'].includes(me.role)
+  const canPlan = canSell && project?.kind === 'tower'
   const unitDocs = docs.filter(d => d.projectId === unit.projectId && (!d.unitKey || d.unitKey === unit.key)).slice(0, 6)
   const share = async () => {
     const text = `${label}\n${unit.category}${unit.area ? ` · ${n0(unit.area)} sq ft` : ''}\nStatus: ${UNIT_STATUS_LABEL[unit.status]}${price ? `\nRate: PKR ${n0(price.rate - price.discount)}/sq ft · approx. PKR ${n0(unit.area * (price.rate - price.discount))}` : ''}\nDastoor Marketing & Builders`
@@ -44,9 +49,9 @@ export default function UnitDrawer({ unit: given, onClose }: { unit: Unit | null
   const downloadSnap = async () => { if (!snap) return; await saveFile(`${unit.number.replace(/\s/g, '-')}-location.jpg`, await (await fetch(snap)).blob()) }
   return (
     <Drawer open={!!unit} onClose={onClose} width={460} title={<div className="flex items-center gap-2">{unit.number}<StatusBadge status={unit.status} /></div>}>
-      {unit.x != null ? (
+      {onPlan ? (
         <div className="relative bg-[#eee]">{snap ? <img src={snap} alt={`${unit.number} on the master plan`} className="h-56 w-full object-cover" /> : <div className="h-56 animate-pulse bg-[#E8E4DA]" />}
-          <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-md bg-white/95 px-2 py-1 text-[11px] font-bold text-brand-700"><MapPin size={12} /> From the master plan · used in PDFs</span>
+          <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-md bg-white/95 px-2 py-1 text-[11px] font-bold text-brand-700"><MapPin size={12} /> {sheet ? `${sheet.name} · used on payment plans` : 'From the master plan'}</span>
           {snap && <button onClick={downloadSnap} className="absolute right-3 top-3 rounded-md bg-white/95 p-1.5 text-brand-700 hover:bg-white" aria-label="Download picture"><Download size={14} /></button>}
         </div>
       ) : (
@@ -54,13 +59,14 @@ export default function UnitDrawer({ unit: given, onClose }: { unit: Unit | null
       )}
       <div className="space-y-5 p-5">
         <div className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-          {[['Project', project?.name], ['Category', unit.category], ['Area', unit.area ? `${n0(unit.area)} sq ft` : '—'], [unit.x != null ? 'Map grid' : 'Floor', unit.x != null ? grid(unit.x, unit.y!) : unit.floor], ['Corner', unit.corner ? 'Yes' : 'No'], ['Rate (price list)', price ? `PKR ${n0(price.rate)}/sq ft${price.discount ? ` − ${n0(price.discount)}` : ''}` : '—'], ['Estimated price', price && unit.area ? pkr(unit.area * (price.rate - price.discount)) : '—'], ['Status', UNIT_STATUS_LABEL[unit.status]]].map(([k, v]) => <div key={k}><p className="text-[11px] text-[#8b8f88]">{k}</p><p className="font-semibold">{v}</p></div>)}
+          {[['Project', project?.name], ['Category', unit.category], ['Area', unit.area ? `${n0(unit.area)} sq ft` : '—'], [onBuiltinPlan(unit) ? 'Map grid' : project?.kind === 'plots' ? 'Block' : 'Floor', onBuiltinPlan(unit) ? grid(unit.x!, unit.y!) : unit.floor || '—'], ['Corner', unit.corner ? 'Yes' : 'No'], ['Rate (price list)', price ? `PKR ${n0(price.rate)}/sq ft${price.discount ? ` − ${n0(price.discount)}` : ''}` : '—'], ['Estimated price', price && unit.area ? pkr(unit.area * (price.rate - price.discount)) : '—'], ['Status', UNIT_STATUS_LABEL[unit.status]]].map(([k, v]) => <div key={k}><p className="text-[11px] text-[#8b8f88]">{k}</p><p className="font-semibold">{v}</p></div>)}
         </div>
         {ov?.status === 'hold' && ov.until && <div className="flex items-center gap-2 rounded-lg bg-[#FCEFD9] px-3 py-2 text-xs text-[#7a4a05]"><Lock size={13} /> Held by {name(ov.heldBy)}{ov.leadId ? ` for ${leads.find(l => l.id === ov.leadId)?.name}` : ''} until {dayLabel(ov.until)}</div>}
         <div className="flex flex-wrap gap-2">
-          {canSell && <Button variant="gold" icon={<FileText size={15} />} onClick={() => nav(`/admin/payment-plans/new?unit=${encodeURIComponent(unit.key)}`)} disabled={unit.status === 'sold'}>Create payment plan</Button>}
+          {canPlan && <Button variant="gold" icon={<FileText size={15} />} onClick={() => nav(`/admin/payment-plans/new?unit=${encodeURIComponent(unit.key)}`)} disabled={unit.status === 'sold'}>Create payment plan</Button>}
           {canSell && <Button variant="outline" icon={<Clock size={15} />} onClick={() => setHoldOpen(true)} disabled={unit.status !== 'available'}>Hold 24h</Button>}
           {canStatus && <Button variant="outline" onClick={() => { setNewStatus(unit.status); setStatusOpen(true) }}>Change status</Button>}
+          {onPlan && <Button variant="outline" icon={<MapPin size={15} />} onClick={() => nav(`/admin/master-plans?p=${encodeURIComponent(unit.projectId)}&unit=${encodeURIComponent(unit.key)}`)}>Show on plan</Button>}
           <Button variant="ghost" icon={<Share2 size={15} />} onClick={share}>Share</Button>
         </div>
         <div>

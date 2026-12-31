@@ -7,7 +7,9 @@ export type Extra = { id: string; label: string; kind: 'pct' | 'fixed'; value: n
 export type PlanInput = {
   area: number
   rate: number
-  discount: number // PKR per sq ft
+  discount: number // PKR per sq ft (a total in PKR when lumpSum is used)
+  /** a total price typed directly instead of area × rate */
+  lumpSum?: number
   downPct: number
   months: number // number of instalments
   frequency: 1 | 3 | 6 // months between instalments
@@ -38,18 +40,25 @@ export type PlanResult = {
 
 /**
  * The same arithmetic Dastoor's existing plans use:
- * net = area × (rate − discount); down payment and milestones are % of net;
+ * net = area × (rate − discount), or total price − discount when a total is typed; down payment and milestones are % of net;
  * the rest is split into equal instalments rounded down to the rupee, and the
  * last instalment absorbs the rounding so the total is exact.
  */
 export function calculatePlan(p: PlanInput): PlanResult {
   const errors: string[] = []
   const area = +p.area || 0, rate = +p.rate || 0, disc = +p.discount || 0
-  if (area <= 0) errors.push('Enter the area.')
-  if (rate <= 0) errors.push('Enter the rate.')
-  if (disc < 0 || disc >= rate) errors.push('Discount must be less than the rate.')
-  const gross = Math.round(area * rate)
-  const discountTotal = Math.round(area * disc)
+  const byTotal = p.lumpSum != null
+  const lump = Math.round(+(p.lumpSum || 0))
+  if (byTotal) {
+    if (lump <= 0) errors.push('Enter the total price.')
+    else if (disc < 0 || disc >= lump) errors.push('Discount must be less than the price.')
+  } else {
+    if (area <= 0) errors.push('Enter the area.')
+    if (rate <= 0) errors.push('Enter the rate.')
+    if (disc < 0 || disc >= rate) errors.push('Discount must be less than the rate.')
+  }
+  const gross = byTotal ? Math.max(0, lump) : Math.round(area * rate)
+  const discountTotal = Math.round(byTotal ? disc : area * disc)
   const net = gross - discountTotal
   const down = Math.round(net * (+p.downPct || 0) / 100)
   const ms = p.milestones.map(m => ({ label: m.label || 'Milestone', pct: +m.pct || 0, amount: Math.round(net * (+m.pct || 0) / 100) }))

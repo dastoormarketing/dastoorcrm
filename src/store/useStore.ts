@@ -2,10 +2,11 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { addHours } from 'date-fns'
 import { normalizePhone, uid } from '../lib/format'
-import { seedAll, seedDocs, seedPriceList, seedRules, seedTowerUnits, seedUsers } from '../data/seed'
+import { SALES_PROJECTS, seedAll, seedDocs, seedPriceList, seedRules, seedTowerUnits, seedUsers } from '../data/seed'
 import { LIVE } from '../lib/supabase'
+import { bulk } from '../lib/bulk'
 import { dueMoves, ownLeadStays, routeLead, type Move } from '../lib/rules'
-import type { Activity, Approval, ChatMessage, Doc, ExpenseProject, Lead, LeadSource, Notification, OfficeExpense, PaymentPlan, PriceRow, ProjectExpense, Rule, Stage, Task, Unit, UnitOverride, UnitStatus, User } from '../data/types'
+import type { Activity, Approval, Bill, ChatMessage, Doc, ExpenseProject, Investor, Lead, LeadSource, MapSheet, MoneyEntry, Notification, OfficeExpense, PaymentPlan, PriceRow, ProjectExpense, ProjectSale, Rule, SalesProject, Stage, Task, Unit, UnitOverride, UnitStatus, User } from '../data/types'
 import { SOURCE_LABEL, STAGE_LABEL } from '../data/types'
 
 type Data = {
@@ -25,11 +26,19 @@ type Data = {
   expenseProjects: ExpenseProject[]
   projectExpenses: ProjectExpense[]
   officeExpenses: OfficeExpense[]
+  /** the towns and high-rises Dastoor sells (added and removed in Inventory) */
+  salesProjects: SalesProject[]
+  investors: Investor[]
+  bills: Bill[]
 }
 
 type State = Data & {
   version: number
   sessionUserId: string | null
+  /** set instead of sessionUserId when an investor is signed in: they only get the read-only investor page */
+  investorSessionId: string | null
+  /** live mode: the database is missing tables added by an update (supabase/schema.sql has to be run again) */
+  schemaOld: boolean
   /** live mode: true while the saved sign-in is checked and the data loads */
   booting: boolean
   toasts: { id: string; text: string; tone: 'ok' | 'warn' | 'err' }[]
@@ -37,6 +46,8 @@ type State = Data & {
 
 type Actions = {
   login: (email: string, password: string) => User | null
+  /** demo mode: signs an investor in to their own read-only page */
+  loginInvestor: (email: string, password: string) => boolean
   logout: () => void
   toast: (text: string, tone?: 'ok' | 'warn' | 'err') => void
   dismissToast: (id: string) => void
@@ -99,19 +110,41 @@ type Actions = {
   importProjectExpenses: (projectId: string, rows: Omit<ProjectExpense, 'id' | 'createdAt' | 'enteredBy' | 'receiptId' | 'projectId'>[], byUserId: string) => void
   saveUnit: (u: Unit, byUserId: string) => void
   deleteUnit: (key: string, byUserId: string) => void
+  /** pin a unit on an uploaded plan (or take it off with null); its status is left alone */
+  placeUnit: (key: string, pos: { mapId: string; x: number; y: number } | null) => void
   addPriceRow: (p: Omit<PriceRow, 'id'>, byUserId: string) => void
+
+  /** adds a town or high-rise, or saves changes to one (matched by id) */
+  saveSalesProject: (p: Omit<SalesProject, 'id'> & { id?: string }, byUserId: string) => SalesProject
+  /** removes a project with its units, statuses and price list rows; plans, leads and documents are kept */
+  deleteSalesProject: (id: string, byUserId: string) => void
+  addMapSheets: (projectId: string, sheets: MapSheet[], byUserId: string) => void
+  renameMapSheet: (projectId: string, sheetId: string, name: string) => void
+  /** removes a sheet; units pinned on it stay in the inventory without a position */
+  removeMapSheet: (projectId: string, sheetId: string, byUserId: string) => void
+
+  addInvestor: (i: Omit<Investor, 'id' | 'createdAt' | 'active'> & { id?: string }, byUserId: string) => Investor
+  updateInvestor: (id: string, patch: Partial<Investor>) => void
+  deleteInvestor: (id: string, byUserId: string) => void
+  addInvestorMoney: (id: string, kind: 'contributions' | 'payouts', entry: Omit<MoneyEntry, 'id'>, byUserId: string) => void
+  removeInvestorMoney: (id: string, kind: 'contributions' | 'payouts', entryId: string, byUserId: string) => void
+  /** records (or with null, undoes) the sale of a construction project */
+  setProjectSale: (projectId: string, sale: ProjectSale | null, byUserId: string) => void
+
+  saveBill: (b: Omit<Bill, 'id' | 'ref' | 'createdAt'> & { id?: string }, byUserId: string) => Bill
+  deleteBill: (id: string, byUserId: string) => void
   resetDemo: () => void
 }
 
-const VERSION = 5
+const VERSION = 6
 /** Nothing loaded: live mode starts like this and fills from Supabase after sign-in. */
 export const emptyData = (): Data => ({
   users: [], leads: [], activities: [], tasks: [], chats: [], rules: [], notifications: [], priceList: [], towerUnits: [], unitOverrides: {},
-  plans: [], approvals: [], docs: [], expenseProjects: [], projectExpenses: [], officeExpenses: [],
+  plans: [], approvals: [], docs: [], expenseProjects: [], projectExpenses: [], officeExpenses: [], salesProjects: [], investors: [], bills: [],
 })
 const fresh = (): Omit<State, 'toasts' | 'booting'> => LIVE
-  ? { version: VERSION, sessionUserId: null, ...emptyData() }
-  : { version: VERSION, sessionUserId: null, ...emptyData(), users: seedUsers(), priceList: seedPriceList(), towerUnits: seedTowerUnits(), ...seedAll() }
+  ? { version: VERSION, sessionUserId: null, investorSessionId: null, schemaOld: false, ...emptyData() }
+  : { version: VERSION, sessionUserId: null, investorSessionId: null, schemaOld: false, ...emptyData(), users: seedUsers(), priceList: seedPriceList(), towerUnits: seedTowerUnits(), salesProjects: SALES_PROJECTS.map(p => ({ ...p })), ...seedAll() }
 
 const now = () => new Date().toISOString()
 const userName = (s: State, id: string | null | undefined) => s.users.find(u => u.id === id)?.name || 'Someone'
@@ -126,13 +159,21 @@ export const useStore = create<State & Actions>()(persist((set, get) => ({
     if (LIVE) return null // live sign-in goes through Supabase Auth (lib/live.ts)
     const u = get().users.find(x => x.email.toLowerCase() === email.trim().toLowerCase() || normalizePhone(x.phone) === normalizePhone(email))
     if (!u || u.password !== password || !u.active) return null
-    set({ sessionUserId: u.id })
+    set({ sessionUserId: u.id, investorSessionId: null })
     get().log({ userId: u.id, type: 'login', text: 'Signed in', target: 'Security' })
     return u
   },
+  loginInvestor: (email, password) => {
+    if (LIVE) return false // live sign-in goes through Supabase Auth (lib/live.ts)
+    const v = email.trim().toLowerCase()
+    const i = get().investors.find(x => x.loginEmail.toLowerCase() === v || (!!x.phone && normalizePhone(x.phone) === normalizePhone(email)))
+    if (!i || !i.active || !i.password || i.password !== password) return false
+    set({ investorSessionId: i.id, sessionUserId: null })
+    return true
+  },
   logout: () => {
     if (LIVE) { void import('../lib/live').then(m => m.liveSignOut()); return }
-    set({ sessionUserId: null, toasts: [] })
+    set({ sessionUserId: null, investorSessionId: null, toasts: [] })
   },
   toast: (text, tone = 'ok') => { const id = uid('t'); set(s => ({ toasts: [...s.toasts, { id, text, tone }] })); setTimeout(() => get().dismissToast(id), tone === 'err' ? 7000 : 3600) },
   dismissToast: id => set(s => ({ toasts: s.toasts.filter(t => t.id !== id) })),
@@ -150,7 +191,7 @@ export const useStore = create<State & Actions>()(persist((set, get) => ({
     const phone = normalizePhone(l.phone)
     const duplicate = s.leads.find(x => normalizePhone(x.phone) === phone)
     const lead: Lead = {
-      id: uid('l'), city: '', campaign: l.source === 'own' ? 'Agent-sourced' : l.source === 'website' ? 'dastoor.pk contact form' : '', projectId: 'fh', interest: '', budget: '',
+      id: uid('l'), city: '', campaign: l.source === 'own' ? 'Agent-sourced' : l.source === 'website' ? 'dastoor.pk contact form' : '', projectId: s.salesProjects[0]?.id || '', interest: '', budget: '',
       stage: 'new', assignedTo: null, addedBy: byUserId, createdAt: now(), ...l, phone, duplicateOf: duplicate?.id || null,
     }
     // rule "Agent-added lead": the agent keeps a lead they found, unless the number already exists
@@ -295,10 +336,11 @@ export const useStore = create<State & Actions>()(persist((set, get) => ({
     const needsApproval = p.discount > limit
     const plan: PaymentPlan = { ...p, id: uid('pp'), ref: `PP-${new Date().getFullYear()}-${String(n).padStart(4, '0')}${LIVE ? `-${uid('').slice(1, 4).toUpperCase()}` : ''}`, createdAt: now(), status: needsApproval ? 'pending' : 'issued' }
     set(st => ({ plans: [plan, ...st.plans] }))
-    get().log({ userId: p.createdBy, type: needsApproval ? 'approval' : 'plan', leadId: p.leadId, text: needsApproval ? `Requested approval for a discount of PKR ${p.discount}/sq ft on ${p.unitLabel}` : `Payment plan ${plan.ref} created · ${p.unitLabel}`, target: p.unitLabel })
+    const disc = `PKR ${p.discount.toLocaleString('en-PK')}${p.lumpSum ? '' : '/sq ft'}`
+    get().log({ userId: p.createdBy, type: needsApproval ? 'approval' : 'plan', leadId: p.leadId, text: needsApproval ? `Requested approval for a discount of ${disc} on ${p.unitLabel}` : `Payment plan ${plan.ref} created · ${p.unitLabel}`, target: p.unitLabel })
     if (needsApproval) {
-      set(st => ({ approvals: [{ id: uid('ap'), planId: plan.id, requestedBy: p.createdBy, at: now(), discount: p.discount, limit, status: 'pending' }, ...st.approvals] }))
-      get().notifyOwners(`${userName(get(), p.createdBy)} needs approval: PKR ${p.discount}/sq ft discount on ${p.unitLabel}`, 'approval', '/admin/payment-plans?tab=approvals')
+      set(st => ({ approvals: [{ id: uid('ap'), planId: plan.id, requestedBy: p.createdBy, at: now(), discount: p.discount, limit, status: 'pending', ...(p.lumpSum ? { flat: true } : {}) }, ...st.approvals] }))
+      get().notifyOwners(`${userName(get(), p.createdBy)} needs approval: ${disc} discount on ${p.unitLabel}`, 'approval', '/admin/payment-plans?tab=approvals')
     } else get().addDoc({ name: `${plan.ref} · ${p.clientName || 'Client'}.pdf`, projectId: p.projectId, unitKey: p.unitKey, category: 'Generated plan', size: '180 KB', by: p.createdBy, planId: plan.id })
     return plan
   },
@@ -306,7 +348,7 @@ export const useStore = create<State & Actions>()(persist((set, get) => ({
     const ap = get().approvals.find(a => a.id === id); if (!ap) return
     set(s => ({ approvals: s.approvals.map(a => a.id === id ? { ...a, status: approve ? 'approved' : 'declined' } : a), plans: s.plans.map(p => p.id === ap.planId ? { ...p, status: approve ? 'issued' : 'declined' } : p) }))
     const plan = get().plans.find(p => p.id === ap.planId)
-    get().log({ userId: byUserId, type: 'approval', leadId: plan?.leadId, text: `${approve ? 'Approved' : 'Declined'} discount PKR ${ap.discount}/sq ft · ${plan?.unitLabel}` })
+    get().log({ userId: byUserId, type: 'approval', leadId: plan?.leadId, text: `${approve ? 'Approved' : 'Declined'} discount PKR ${ap.discount.toLocaleString('en-PK')}${ap.flat ? '' : '/sq ft'} · ${plan?.unitLabel}` })
     get().notify(ap.requestedBy, `Your discount on ${plan?.unitLabel} was ${approve ? 'approved' : 'declined'}`, 'approval', '/admin/payment-plans')
     if (approve && plan) get().addDoc({ name: `${plan.ref} · ${plan.clientName || 'Client'}.pdf`, projectId: plan.projectId, unitKey: plan.unitKey, category: 'Generated plan', size: '180 KB', by: plan.createdBy, planId: plan.id })
   },
@@ -395,9 +437,94 @@ export const useStore = create<State & Actions>()(persist((set, get) => ({
     set(s => { const { [key]: _, ...rest } = s.unitOverrides; return { towerUnits: s.towerUnits.filter(x => x.key !== key), unitOverrides: rest } })
     get().log({ userId: byUserId, type: 'status', text: `Removed ${u.number} from the inventory`, target: 'Inventory' })
   },
+  placeUnit: (key, pos) => set(s => ({ towerUnits: s.towerUnits.map(u => u.key === key ? { ...u, mapId: pos?.mapId, x: pos?.x, y: pos?.y } : u) })),
   addPriceRow: (p, byUserId) => {
     set(s => ({ priceList: [...s.priceList, { ...p, id: uid('p') }] }))
     get().log({ userId: byUserId, type: 'status', text: `Price list · added ${p.category} at PKR ${p.rate.toLocaleString('en-PK')} / sq ft`, target: 'Price list' })
+  },
+
+  saveSalesProject: (p, byUserId) => {
+    const before = p.id ? get().salesProjects.find(x => x.id === p.id) : undefined
+    const proj: SalesProject = before ? { ...before, ...p, id: before.id } : { ...p, id: p.id || uid('sp'), createdAt: now() }
+    set(s => ({ salesProjects: before ? s.salesProjects.map(x => x.id === proj.id ? proj : x) : [...s.salesProjects, proj] }))
+    get().log({ userId: byUserId, type: 'status', text: `${before ? 'Edited' : 'Added'} project ${proj.name} (${proj.kind === 'tower' ? 'high-rise' : 'town with plots'})`, target: 'Inventory' })
+    return proj
+  },
+  deleteSalesProject: (id, byUserId) => {
+    const p = get().salesProjects.find(x => x.id === id); if (!p) return
+    const units = get().towerUnits.filter(u => u.projectId === id).length
+    bulk(() => set(s => ({
+      salesProjects: s.salesProjects.filter(x => x.id !== id),
+      towerUnits: s.towerUnits.filter(u => u.projectId !== id),
+      priceList: s.priceList.filter(r => r.projectId !== id),
+      // plans already made keep printing the project's name
+      plans: s.plans.map(pl => pl.projectId === id && !pl.projectName ? { ...pl, projectName: p.name, developer: pl.developer ?? p.developer } : pl),
+      unitOverrides: Object.fromEntries(Object.entries(s.unitOverrides).filter(([k]) => !k.startsWith(`${id}:`))),
+    })))
+    get().log({ userId: byUserId, type: 'status', text: `Deleted project ${p.name}${units ? ` and its ${units} units` : ''}`, target: 'Inventory' })
+  },
+  addMapSheets: (projectId, sheets, byUserId) => {
+    const p = get().salesProjects.find(x => x.id === projectId); if (!p || !sheets.length) return
+    set(s => ({ salesProjects: s.salesProjects.map(x => x.id === projectId ? { ...x, maps: [...(x.maps || []), ...sheets] } : x) }))
+    get().log({ userId: byUserId, type: 'status', text: `Uploaded ${sheets.length === 1 ? 'a plan' : `${sheets.length} plan pages`} for ${p.name}`, target: 'Master plans' })
+  },
+  renameMapSheet: (projectId, sheetId, name) => set(s => ({ salesProjects: s.salesProjects.map(x => x.id === projectId ? { ...x, maps: (x.maps || []).map(m => m.id === sheetId ? { ...m, name } : m) } : x) })),
+  removeMapSheet: (projectId, sheetId, byUserId) => {
+    const p = get().salesProjects.find(x => x.id === projectId); const sheet = p?.maps?.find(m => m.id === sheetId); if (!p || !sheet) return
+    bulk(() => set(s => ({
+      salesProjects: s.salesProjects.map(x => x.id === projectId ? { ...x, maps: (x.maps || []).filter(m => m.id !== sheetId) } : x),
+      towerUnits: s.towerUnits.map(u => u.mapId === sheetId ? { ...u, mapId: undefined, x: undefined, y: undefined } : u),
+    })))
+    get().log({ userId: byUserId, type: 'status', text: `Removed the plan "${sheet.name}" from ${p.name}`, target: 'Master plans' })
+  },
+
+  addInvestor: (i, byUserId) => {
+    const inv: Investor = { ...i, id: i.id || uid('inv'), active: true, createdAt: now(), createdBy: byUserId }
+    set(s => ({ investors: [...s.investors, inv] }))
+    get().log({ userId: byUserId, type: 'user', text: `Created an investor profile for ${inv.name}`, target: 'Investors' })
+    return inv
+  },
+  updateInvestor: (id, patch) => set(s => ({ investors: s.investors.map(x => x.id === id ? { ...x, ...patch } : x) })),
+  deleteInvestor: (id, byUserId) => {
+    const inv = get().investors.find(x => x.id === id); if (!inv) return
+    set(s => ({ investors: s.investors.filter(x => x.id !== id), expenseProjects: s.expenseProjects.map(p => p.investorId === id ? { ...p, investorId: undefined } : p) }))
+    get().log({ userId: byUserId, type: 'user', text: `Deleted the investor profile of ${inv.name}`, target: 'Investors' })
+  },
+  addInvestorMoney: (id, kind, entry, byUserId) => {
+    const inv = get().investors.find(x => x.id === id); if (!inv) return
+    set(s => ({ investors: s.investors.map(x => x.id === id ? { ...x, [kind]: [...(x[kind] || []), { ...entry, id: uid('m') }] } : x) }))
+    get().log({ userId: byUserId, type: 'expense', text: `${kind === 'contributions' ? 'Received' : 'Paid out'} PKR ${entry.amount.toLocaleString('en-PK')} ${kind === 'contributions' ? 'from' : 'to'} investor ${inv.name}`, target: 'Investors' })
+  },
+  removeInvestorMoney: (id, kind, entryId, byUserId) => {
+    const inv = get().investors.find(x => x.id === id); const e = inv?.[kind]?.find(m => m.id === entryId); if (!inv || !e) return
+    set(s => ({ investors: s.investors.map(x => x.id === id ? { ...x, [kind]: x[kind].filter(m => m.id !== entryId) } : x) }))
+    get().log({ userId: byUserId, type: 'expense', text: `Deleted a ${kind === 'contributions' ? 'payment received from' : 'payout to'} investor ${inv.name} · PKR ${e.amount.toLocaleString('en-PK')}`, target: 'Investors' })
+  },
+  setProjectSale: (projectId, sale, byUserId) => {
+    const p = get().expenseProjects.find(x => x.id === projectId); if (!p) return
+    set(s => ({ expenseProjects: s.expenseProjects.map(x => x.id === projectId ? (sale ? { ...x, sale, status: 'completed', endDate: x.endDate || sale.date } : { ...x, sale: null }) : x) }))
+    get().log({ userId: byUserId, type: 'expense', text: sale ? `Recorded the sale of ${p.name} for PKR ${sale.price.toLocaleString('en-PK')}` : `Removed the sale of ${p.name}`, target: 'Project expenses' })
+  },
+
+  saveBill: (b, byUserId) => {
+    const before = b.id ? get().bills.find(x => x.id === b.id) : undefined
+    if (before) {
+      const bill: Bill = { ...before, ...b, id: before.id, ref: before.ref, createdAt: before.createdAt }
+      set(s => ({ bills: s.bills.map(x => x.id === bill.id ? bill : x) }))
+      get().log({ userId: byUserId, type: 'plan', text: `Edited ${bill.kind.toLowerCase()} ${bill.ref} · ${bill.clientName}`, target: 'Bills' })
+      return bill
+    }
+    const prefix = ({ Bill: 'BILL', Invoice: 'INV', Receipt: 'RCPT', Quotation: 'QTN' } as const)[b.kind]
+    const n = Math.max(0, ...get().bills.filter(x => x.ref.startsWith(`${prefix}-`)).map(x => +x.ref.split('-')[2] || 0)) + 1
+    const bill: Bill = { ...b, id: uid('b'), ref: `${prefix}-${new Date().getFullYear()}-${String(n).padStart(4, '0')}${LIVE ? `-${uid('').slice(1, 4).toUpperCase()}` : ''}`, createdAt: now() }
+    set(s => ({ bills: [bill, ...s.bills] }))
+    get().log({ userId: byUserId, type: 'plan', text: `Created ${bill.kind.toLowerCase()} ${bill.ref} · ${bill.clientName} · PKR ${bill.total.toLocaleString('en-PK')}`, target: 'Bills' })
+    return bill
+  },
+  deleteBill: (id, byUserId) => {
+    const b = get().bills.find(x => x.id === id); if (!b) return
+    set(s => ({ bills: s.bills.filter(x => x.id !== id) }))
+    get().log({ userId: byUserId, type: 'plan', text: `Deleted ${b.kind.toLowerCase()} ${b.ref} · ${b.clientName}`, target: 'Bills' })
   },
   resetDemo: () => { if (LIVE) return; const uidNow = get().sessionUserId; set({ ...fresh(), sessionUserId: uidNow }) },
 }), {
@@ -410,4 +537,6 @@ export const useStore = create<State & Actions>()(persist((set, get) => ({
 
 /** The signed-in user, or null. */
 export const useMe = () => useStore(s => s.users.find(u => u.id === s.sessionUserId) || null)
+/** The towns and high-rises Dastoor sells. */
+export const useProjects = () => useStore(s => s.salesProjects)
 export const useUserName = () => { const users = useStore(s => s.users); return (id?: string | null) => users.find(u => u.id === id)?.name || (id ? 'Unknown' : 'System') }

@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { Database, KeyRound, Pencil, Plus, RotateCcw, UserX, UserCheck } from 'lucide-react'
 import { Avatar, Badge, Button, Card, Confirm, Field, Input, Modal, PageHeader, Select, Tabs, cx } from '../../components/ui'
-import { useMe, useStore } from '../../store/useStore'
+import { useMe, useProjects, useStore } from '../../store/useStore'
 import { ROLE_LABEL, type Role, type User } from '../../data/types'
-import { SALES_PROJECTS } from '../../data/seed'
 import { n0, normalizePhone } from '../../lib/format'
 import { LIVE, callApi } from '../../lib/supabase'
 import { asRemote } from '../../lib/sync'
@@ -13,6 +12,7 @@ const MIN_PW = LIVE ? 8 : 6
 
 export default function SettingsPage() {
   const me = useMe()!
+  const projects = useProjects()
   const { users, priceList, towerUnits, rules, docs, addUser, updateUser, updatePrice, resetDemo, loadStartingData, toast } = useStore()
   const [tab, setTab] = useState<'team' | 'prices' | 'data'>('team')
   const [add, setAdd] = useState(false); const [f, setF] = useState({ name: '', email: '', phone: '', role: 'agent' as Role, password: '' })
@@ -77,7 +77,7 @@ export default function SettingsPage() {
         {!priceList.length ? <p className="px-5 pb-5 text-sm text-[#888]">No price list yet. Load it from the <button className="font-semibold text-gold-700 underline" onClick={() => setTab('data')}>Starting data</button> tab.</p> : <>
         <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="th pl-5">Project</th><th className="th">Category</th><th className="th">Rate / sq ft (PKR)</th><th className="th">List discount / sq ft</th><th className="th">Default terms</th><th className="th pr-5" /></tr></thead>
           <tbody>{priceList.map(p => { const v = prices[p.id] || { rate: String(p.rate), discount: String(p.discount) }; const dirty = +v.rate !== p.rate || +v.discount !== p.discount; return (
-            <tr key={p.id}><td className="td pl-5 font-semibold">{SALES_PROJECTS.find(x => x.id === p.projectId)?.name}</td><td className="td">{p.category}</td>
+            <tr key={p.id}><td className="td pl-5 font-semibold">{projects.find(x => x.id === p.projectId)?.name}</td><td className="td">{p.category}</td>
               <td className="td"><Input value={v.rate} onChange={e => setPrices({ ...prices, [p.id]: { ...v, rate: e.target.value.replace(/\D/g, '') } })} className="w-32 py-1.5" /></td>
               <td className="td"><Input value={v.discount} onChange={e => setPrices({ ...prices, [p.id]: { ...v, discount: e.target.value.replace(/\D/g, '') } })} className="w-28 py-1.5" /></td>
               <td className="td text-xs text-[#777]">{p.downPct}% down · {p.months} months{p.possessionPct ? ` · ${p.possessionPct}% possession` : ''}</td>

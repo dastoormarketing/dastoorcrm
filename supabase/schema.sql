@@ -19,12 +19,27 @@ alter table public.profiles add column if not exists active boolean generated al
 alter table public.profiles add column if not exists phone text generated always as (data->>'phone') stored;
 alter table public.profiles enable row level security;
 
+-- ---------- towns and high-rises (added and removed in Inventory) ----------
+-- Created once with the three projects the dashboard started with. Running this file again never puts back
+-- a project that was deleted in the dashboard.
+do $$
+begin
+  if to_regclass('public.sales_projects') is null then
+    create table public.sales_projects (id text primary key, data jsonb not null, updated_at timestamptz not null default now());
+    insert into public.sales_projects (id, data) values
+      ('fh', '{"id":"fh","name":"Faisal Hills","developer":"Faisal Town (Pvt) Ltd","kind":"plots","location":"Faisal Hills, Islamabad – Rawalpindi","hasMap":true,"createdAt":"2025-01-01T00:00:00.000Z"}'),
+      ('fj', '{"id":"fj","name":"Faisal Jewel","developer":"Zedem Properties","kind":"tower","location":"Faisal Town, Islamabad","createdAt":"2025-01-01T00:00:01.000Z"}'),
+      ('hr', '{"id":"hr","name":"The Hills Residences","developer":"Square Four Developments","kind":"tower","location":"Faisal Hills","createdAt":"2025-01-01T00:00:02.000Z"}');
+  end if;
+end $$;
+
 -- ---------- the app's other records ----------
 do $$
 declare t text;
 begin
   foreach t in array array['leads','activities','tasks','chats','rules','notifications','price_list','tower_units','unit_overrides',
-                           'plans','approvals','docs','expense_projects','project_expenses','office_expenses'] loop
+                           'plans','approvals','docs','expense_projects','project_expenses','office_expenses',
+                           'sales_projects','investors','bills'] loop
     execute format('create table if not exists public.%I (id text primary key, data jsonb not null, updated_at timestamptz not null default now())', t);
     execute format('alter table public.%I enable row level security', t);
   end loop;
@@ -42,6 +57,10 @@ alter table public.plans             add column if not exists created_by   text 
 alter table public.approvals         add column if not exists requested_by text generated always as (data->>'requestedBy') stored;
 alter table public.expense_projects  add column if not exists manager_id   text generated always as (data->>'managerId') stored;
 alter table public.project_expenses  add column if not exists project_id   text generated always as (data->>'projectId') stored;
+alter table public.expense_projects  add column if not exists investor_id  text generated always as (data->>'investorId') stored;
+alter table public.investors         add column if not exists auth_id      text generated always as (data->>'authId') stored;
+alter table public.investors         add column if not exists phone        text generated always as (data->>'phone') stored;
+alter table public.bills             add column if not exists created_by   text generated always as (data->>'createdBy') stored;
 
 create index if not exists leads_assigned_idx  on public.leads (assigned_to);
 create index if not exists leads_added_idx     on public.leads (added_by);
@@ -55,6 +74,8 @@ create index if not exists plans_creator_idx   on public.plans (created_by);
 create index if not exists pe_project_idx      on public.project_expenses (project_id);
 create index if not exists ep_manager_idx      on public.expense_projects (manager_id);
 create index if not exists profiles_phone_idx  on public.profiles (phone);
+create index if not exists ep_investor_idx     on public.expense_projects (investor_id);
+create index if not exists investors_auth_idx  on public.investors (auth_id);
 
 -- keep updated_at current
 create or replace function public.touch() returns trigger language plpgsql as $$
@@ -63,7 +84,8 @@ do $$
 declare t text;
 begin
   foreach t in array array['profiles','leads','activities','tasks','chats','rules','notifications','price_list','tower_units','unit_overrides',
-                           'plans','approvals','docs','expense_projects','project_expenses','office_expenses'] loop
+                           'plans','approvals','docs','expense_projects','project_expenses','office_expenses',
+                           'sales_projects','investors','bills'] loop
     execute format('drop trigger if exists touch on public.%I', t);
     execute format('create trigger touch before update on public.%I for each row execute function public.touch()', t);
   end loop;
@@ -79,12 +101,33 @@ create or replace function public.me() returns text language sql stable as $$ se
 create or replace function public.is_boss() returns boolean language sql stable as $$ select coalesce(public.my_role() in ('owner','manager'), false) $$;
 
 -- ---------- sign-in helpers ----------
--- Lets people sign in with their mobile number: finds the email of an active account.
+-- Lets people sign in with their mobile number: finds the email of an active account (staff first, then investors).
 create or replace function public.email_for_login(p text) returns text
 language sql stable security definer set search_path = public as $$
-  select data->>'email' from public.profiles where phone = p and active limit 1
+  select coalesce(
+    (select data->>'email' from public.profiles where phone = p and active limit 1),
+    (select data->>'loginEmail' from public.investors where phone = p and coalesce((data->>'active')::boolean, true) limit 1))
 $$;
 grant execute on function public.email_for_login(text) to anon, authenticated;
+
+-- ---------- investors ----------
+-- An investor has a sign-in but no staff profile, so none of the rules below give them any table or file.
+-- Everything they may see comes from this one function: their own account (without the owner's private notes),
+-- the construction projects marked as theirs, and what was spent on those projects. It is read-only.
+create or replace function public.investor_portal() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'investor', i.data - 'notes' - 'password' - 'createdBy',
+    'projects', coalesce((select jsonb_agg(p.data - 'managerId') from public.expense_projects p where p.investor_id = i.id), '[]'::jsonb),
+    'expenses', coalesce((select jsonb_agg(e.data - 'enteredBy' - 'receiptId' - 'vendor')
+                          from public.project_expenses e
+                          where e.project_id in (select p.id from public.expense_projects p where p.investor_id = i.id)), '[]'::jsonb))
+  from public.investors i
+  where i.auth_id = auth.uid()::text and coalesce((i.data->>'active')::boolean, true)
+  limit 1
+$$;
+revoke execute on function public.investor_portal() from public, anon;
+grant execute on function public.investor_portal() to authenticated;
 
 -- Agents only see their own leads; this tells them a number already exists (and whose it is) before they save.
 create or replace function public.lead_by_phone(p text) returns jsonb
@@ -248,6 +291,16 @@ create policy "dastoor: site spend" on public.project_expenses for all to authen
 -- office expenses: owner and admin
 create policy "dastoor: office spend" on public.office_expenses for all to authenticated using (public.my_role() in ('owner','admin')) with check (public.my_role() in ('owner','admin'));
 
+-- towns and high-rises: the team sees them; the owner and admin add, change and remove them
+create policy "dastoor: read sales projects"  on public.sales_projects for select to authenticated using (public.my_role() is not null);
+create policy "dastoor: write sales projects" on public.sales_projects for all to authenticated using (public.my_role() in ('owner','admin')) with check (public.my_role() in ('owner','admin'));
+
+-- investors: the owner only (an investor reads their own account through investor_portal(), never the table)
+create policy "dastoor: investors" on public.investors for all to authenticated using (public.my_role() = 'owner') with check (public.my_role() = 'owner');
+
+-- bills, invoices and receipts: owner, manager and admin
+create policy "dastoor: bills" on public.bills for all to authenticated using (public.my_role() in ('owner','manager','admin')) with check (public.my_role() in ('owner','manager','admin'));
+
 -- ---------- files (documents, receipts, plans shared with clients) ----------
 insert into storage.buckets (id, name, public) values ('files', 'files', false) on conflict (id) do nothing;
 drop policy if exists "dastoor: read files" on storage.objects;
@@ -264,7 +317,8 @@ do $$
 declare t text;
 begin
   foreach t in array array['profiles','leads','activities','tasks','chats','rules','notifications','price_list','tower_units','unit_overrides',
-                           'plans','approvals','docs','expense_projects','project_expenses','office_expenses'] loop
+                           'plans','approvals','docs','expense_projects','project_expenses','office_expenses',
+                           'sales_projects','investors','bills'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception when duplicate_object then null;

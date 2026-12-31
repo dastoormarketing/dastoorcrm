@@ -90,6 +90,19 @@ export function projectFrom(...texts: (string | undefined)[]) {
   return 'fh'
 }
 
+/**
+ * The sales project a lead belongs to, from the projects that exist now (they are added and removed in Inventory):
+ * an exact id, else a project whose name appears in the texts, else the old keyword guess, else the first project.
+ */
+export async function resolveProject(s: SupabaseClient, hint: string | undefined, ...texts: (string | undefined)[]) {
+  const { data, error } = await s.from('sales_projects').select('id, data')
+  const guess = projectFrom(hint, ...texts)
+  if (error || !data) return hint && ['fh', 'fj', 'hr'].includes(hint) ? hint : guess // database not updated yet
+  const list = data.map(r => ({ id: String(r.id), name: String(r.data?.name || '').toLowerCase() }))
+  const t = [hint, ...texts].filter(Boolean).join(' ').toLowerCase()
+  return list.find(p => p.id === hint)?.id || list.find(p => p.name && t.includes(p.name))?.id || list.find(p => p.id === guess)?.id || list[0]?.id || ''
+}
+
 export type IncomingLead = { name: string; phone: string; source: LeadSource; campaign?: string; projectId?: string; interest?: string; budget?: string; city?: string; form?: Record<string, string> }
 
 /**
@@ -103,7 +116,7 @@ export async function ingestLead(s: SupabaseClient, input: IncomingLead) {
   const duplicate = leads.find(l => normalizePhone(l.phone) === phone)
   const lead: Lead = {
     id: uid('l'), name: input.name.trim().slice(0, 120), phone, city: input.city || '', source: input.source, campaign: input.campaign || '',
-    projectId: input.projectId || projectFrom(input.campaign, input.interest), interest: input.interest || 'General enquiry', budget: input.budget || '',
+    projectId: await resolveProject(s, input.projectId, input.campaign, input.interest), interest: input.interest || 'General enquiry', budget: input.budget || '',
     stage: 'new', assignedTo: null, addedBy: null, createdAt: now(), form: input.form && Object.keys(input.form).length ? input.form : undefined, duplicateOf: duplicate?.id || null,
   }
   const route = duplicate ? { assignTo: null } as ReturnType<typeof routeLead> : routeLead(lead, { rules: rules.sort((a, b) => (a.order ?? 0) - (b.order ?? 0)), users, leads })

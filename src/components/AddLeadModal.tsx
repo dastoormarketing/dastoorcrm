@@ -2,19 +2,19 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { Button, Field, Input, Modal, Select, Textarea, cx } from './ui'
-import { useMe, useStore, useUserName } from '../store/useStore'
+import { useMe, useProjects, useStore, useUserName } from '../store/useStore'
 import { normalizePhone } from '../lib/format'
-import { SALES_PROJECTS } from '../data/seed'
 import { OWN_SOURCES, SOURCE_LABEL, type Lead, type LeadSource } from '../data/types'
 import { LIVE, supabase } from '../lib/supabase'
 
 export default function AddLeadModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const me = useMe()!
+  const projects = useProjects()
   const nav = useNavigate()
   const { leads, users, addLead, assignLeads, toast } = useStore()
   const name = useUserName()
   const isAgent = me.role === 'agent'
-  const blank = { name: '', phone: '', city: '', source: (isAgent ? 'own' : 'own') as LeadSource, ownSource: 'Referral', projectId: 'fh', interest: '', budget: '', notes: '', assignTo: '' }
+  const blank = { name: '', phone: '', city: '', source: (isAgent ? 'own' : 'own') as LeadSource, ownSource: 'Referral', projectId: projects[0]?.id || '', interest: '', budget: '', notes: '', assignTo: '' }
   const [f, setF] = useState(blank)
   const [err, setErr] = useState('')
   useEffect(() => { if (open) { setF(blank); setErr('') } }, [open]) // eslint-disable-line
@@ -49,7 +49,7 @@ export default function AddLeadModal({ open, onClose }: { open: boolean; onClose
         {!isAgent && <Field label="Source"><Select value={f.source} onChange={e => setF({ ...f, source: e.target.value as LeadSource })}>{(Object.keys(SOURCE_LABEL) as LeadSource[]).map(s => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}</Select></Field>}
         {f.source === 'own' && <Field label="How did you get this lead?"><div className="flex flex-wrap gap-1.5">{OWN_SOURCES.map(s => <button type="button" key={s} onClick={() => setF({ ...f, ownSource: s })} className={cx('rounded-full border px-3 py-1.5 text-xs font-semibold', f.ownSource === s ? 'border-gold-500 bg-gold-100 text-gold-700' : 'border-[#E2DED4] text-[#555] hover:border-gold-300')}>{s}</button>)}</div></Field>}
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Project"><Select value={f.projectId} onChange={e => setF({ ...f, projectId: e.target.value })}>{SALES_PROJECTS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+          <Field label="Project"><Select value={f.projectId} onChange={e => setF({ ...f, projectId: e.target.value })}>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
           <Field label="Interested in"><Input value={f.interest} onChange={e => setF({ ...f, interest: e.target.value })} placeholder="e.g. Shop 237" /></Field>
           <Field label="Budget"><Input value={f.budget} onChange={e => setF({ ...f, budget: e.target.value })} placeholder="e.g. 1.4 Cr" /></Field>
         </div>

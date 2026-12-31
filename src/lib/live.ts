@@ -16,13 +16,34 @@ async function startSession(userId: string, freshSignIn: boolean): Promise<strin
   const { data: profile, error } = await supabase.from('profiles').select('id, data').eq('id', userId).maybeSingle()
   if (error) return `Could not reach the database: ${error.message}`
   if (!profile) {
+    // not staff: an investor gets their own read-only page and nothing else
+    let investor = false
+    try { investor = await loadInvestorPortal() } catch { /* a database without investor_portal() has no investors */ }
+    if (investor) { asRemote(() => useStore.setState({ booting: false })); return null }
     await supabase.auth.signOut()
     return 'This login has no active dashboard account. Ask the owner to create or reactivate it.'
   }
   try { await startSync() } catch (e: any) { await supabase.auth.signOut(); return `Could not load the data: ${e.message}. Has supabase/schema.sql been run?` }
-  asRemote(() => useStore.setState({ sessionUserId: userId, booting: false }))
+  asRemote(() => useStore.setState({ sessionUserId: userId, investorSessionId: null, booting: false }))
   if (freshSignIn) useStore.getState().log({ userId, type: 'login', text: 'Signed in', target: 'Security' })
   return null
+}
+
+/**
+ * Loads what the signed-in investor may see (their account, their projects and the spending on them) through the
+ * investor_portal() database function. Returns false if this login is not an active investor; throws when the
+ * database could not be reached (so a bad connection is not mistaken for a login that was turned off).
+ */
+export async function loadInvestorPortal(): Promise<boolean> {
+  const { data, error } = await supabase.rpc('investor_portal')
+  if (error) throw new Error(error.message)
+  if (!data?.investor) return false
+  const sort = (f: string) => (a: any, b: any) => +new Date(b[f] || 0) - +new Date(a[f] || 0)
+  asRemote(() => useStore.setState({
+    ...emptyData(), sessionUserId: null, investorSessionId: data.investor.id,
+    investors: [{ contributions: [], payouts: [], ...data.investor }], expenseProjects: data.projects || [], projectExpenses: (data.expenses || []).sort(sort('date')),
+  }))
+  return true
 }
 
 export async function liveSignIn(identifier: string, password: string, remember: boolean): Promise<string | null> {
@@ -48,7 +69,7 @@ export async function liveBoot() {
 
 function clearLocal() {
   stopSync()
-  asRemote(() => useStore.setState({ ...emptyData(), sessionUserId: null, booting: false }))
+  asRemote(() => useStore.setState({ ...emptyData(), sessionUserId: null, investorSessionId: null, schemaOld: false, booting: false }))
 }
 
 export async function liveSignOut() {

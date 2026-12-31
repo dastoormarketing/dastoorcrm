@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Pencil, Plus, ShieldCheck, Trash2, Zap } from 'lucide-react'
 import { Avatar, Badge, Bar, Button, Card, Field, Input, Modal, PageHeader, Select, Toggle, cx } from '../../../components/ui'
-import { useMe, useStore } from '../../../store/useStore'
-import { SALES_PROJECTS } from '../../../data/seed'
+import { useMe, useProjects, useStore } from '../../../store/useStore'
 import { SOURCE_LABEL, type LeadSource, type Rule } from '../../../data/types'
 import { LIVE } from '../../../lib/supabase'
 
@@ -12,6 +11,7 @@ const blank: Form = { kind: 'assign', sources: ['facebook'], project: '', keywor
 
 export default function Rules() {
   const me = useMe()!
+  const projects = useProjects()
   const { rules: raw, users, leads, activities, toggleRule, addRule, updateRule, moveRule, deleteRule, updateUser, simulateIncomingLead, toast } = useStore()
   const rules = [...raw].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
   const [open, setOpen] = useState<null | 'new' | Rule>(null)
@@ -38,7 +38,7 @@ export default function Rules() {
     } else {
       if (f.action === 'agent' && !agent) return toast('Choose the agent', 'warn')
       const budget = f.minBudget ? +f.minBudget.replace(/[^\d.]/g, '') : undefined
-      const when = [...f.sources.map(s => SOURCE_LABEL[s]), ...(f.project ? [`Project: ${SALES_PROJECTS.find(p => p.id === f.project)?.name}`] : []), ...(f.keyword.trim() ? [`Interested in: ${f.keyword.trim()}`] : []), ...(budget ? [`Budget ${budget} Crore or more`] : []), ...(f.night ? ['Arrives 9 pm – 9 am'] : [])]
+      const when = [...f.sources.map(s => SOURCE_LABEL[s]), ...(f.project ? [`Project: ${projects.find(p => p.id === f.project)?.name}`] : []), ...(f.keyword.trim() ? [`Interested in: ${f.keyword.trim()}`] : []), ...(budget ? [`Budget ${budget} Crore or more`] : []), ...(f.night ? ['Arrives 9 pm – 9 am'] : [])]
       if (!when.length) return toast('Choose at least one condition', 'warn')
       patch = {
         kind: 'assign', match: { sources: f.sources.length ? f.sources : undefined, projectId: f.project || undefined, keyword: f.keyword.trim() || undefined, minBudgetCr: budget, night: f.night || undefined },
@@ -100,7 +100,7 @@ export default function Rules() {
           ) : <>
             <Field label="When a lead comes from" hint="None selected = any source"><div className="flex flex-wrap gap-1.5">{SOURCES.map(s => <button type="button" key={s} onClick={() => toggleSource(s)} className={cx('rounded-full border px-3 py-1.5 text-xs font-semibold', f.sources.includes(s) ? 'border-brand-700 bg-brand-700 text-white' : 'border-[#E2DED4] text-[#555] hover:border-brand-300')}>{SOURCE_LABEL[s]}</button>)}</div></Field>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="For project"><Select value={f.project} onChange={e => setF({ ...f, project: e.target.value })}><option value="">Any project</option>{SALES_PROJECTS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+              <Field label="For project"><Select value={f.project} onChange={e => setF({ ...f, project: e.target.value })}><option value="">Any project</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
               <Field label="Interested in contains" hint="e.g. shop, 10 marla"><Input value={f.keyword} onChange={e => setF({ ...f, keyword: e.target.value })} /></Field>
             </div>
             <div className="grid items-end gap-3 sm:grid-cols-2">

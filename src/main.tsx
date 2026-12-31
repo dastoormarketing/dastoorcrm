@@ -26,6 +26,11 @@ import Activity from './pages/admin/Activity'
 import Documents from './pages/admin/Documents'
 import SettingsPage from './pages/admin/Settings'
 import Reset from './pages/admin/Reset'
+import Bills from './pages/admin/Bills'
+import BillBuilder from './pages/admin/BillBuilder'
+import Investors from './pages/admin/Investors'
+import InvestorDetail from './pages/admin/InvestorDetail'
+import InvestorPortal from './pages/InvestorPortal'
 import { LIVE } from './lib/supabase'
 
 if (LIVE) void import('./lib/live').then(m => m.liveBoot())
@@ -46,6 +51,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/" element={<Navigate to="/admin" replace />} />
         <Route path="/admin/login" element={<Login />} />
         <Route path="/admin/reset" element={<Reset />} />
+        <Route path="/investor" element={<InvestorPortal />} />
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<Navigate to="overview" replace />} />
           <Route path="overview" element={<Overview />} />
@@ -53,6 +59,10 @@ createRoot(document.getElementById('root')!).render(
           <Route path="inventory" element={<Inventory />} />
           <Route path="payment-plans" element={<PaymentPlans />} />
           <Route path="payment-plans/new" element={<PlanBuilder />} />
+          <Route path="bills" element={<Bills />} />
+          <Route path="bills/new" element={<BillBuilder />} />
+          <Route path="investors" element={<Investors />} />
+          <Route path="investors/:id" element={<InvestorDetail />} />
           <Route path="leads" element={<Inbox />} />
           <Route path="rules" element={<Rules />} />
           <Route path="pipeline" element={<Pipeline />} />

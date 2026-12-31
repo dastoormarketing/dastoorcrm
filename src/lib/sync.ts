@@ -11,9 +11,15 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { useStore } from '../store/useStore'
+import { bulkAllowed } from './bulk'
+import { SALES_PROJECTS } from '../data/seed'
 
 type Row = { id: string; data: any }
-type Spec = { key: string; table: string; record?: boolean; idKey?: string; sort?: (a: any, b: any) => number }
+/**
+ * optional = a table added by a later update. Until supabase/schema.sql is run again it does not exist:
+ * the dashboard then keeps working with `fallback` (or an empty list) and tells the owner to run the update.
+ */
+type Spec = { key: string; table: string; record?: boolean; idKey?: string; sort?: (a: any, b: any) => number; optional?: boolean; fallback?: () => any }
 
 const desc = (f: string) => (a: any, b: any) => +new Date(b[f] || 0) - +new Date(a[f] || 0)
 const asc = (f: string) => (a: any, b: any) => +new Date(a[f] || 0) - +new Date(b[f] || 0)
@@ -23,6 +29,7 @@ const byId = (k = 'id') => (a: any, b: any) => String(a[k]).localeCompare(String
 export const SPECS: Spec[] = [
   { key: 'users', table: 'profiles', sort: asc('joined') },
   { key: 'rules', table: 'rules', sort: (a, b) => (a.order ?? 0) - (b.order ?? 0) || byId()(a, b) },
+  { key: 'salesProjects', table: 'sales_projects', sort: asc('createdAt'), optional: true, fallback: () => SALES_PROJECTS.map(p => ({ ...p })) },
   { key: 'priceList', table: 'price_list', sort: byId() },
   { key: 'towerUnits', table: 'tower_units', idKey: 'key', sort: byId('key') },
   { key: 'unitOverrides', table: 'unit_overrides', record: true },
@@ -35,13 +42,17 @@ export const SPECS: Spec[] = [
   { key: 'expenseProjects', table: 'expense_projects', sort: asc('startDate') },
   { key: 'projectExpenses', table: 'project_expenses', sort: desc('date') },
   { key: 'officeExpenses', table: 'office_expenses', sort: desc('date') },
+  { key: 'investors', table: 'investors', sort: asc('createdAt'), optional: true },
+  { key: 'bills', table: 'bills', sort: desc('createdAt'), optional: true },
   { key: 'activities', table: 'activities', sort: desc('at') },
   { key: 'notifications', table: 'notifications', sort: desc('at') },
 ]
 
 const idOf = (s: Spec, x: any) => String(x[s.idKey || 'id'])
 /** What is stored for a row. Passwords never leave the browser: Supabase Auth keeps them. */
-const clean = (s: Spec, x: any) => { if (s.key !== 'users') return x; const { password, ...rest } = x; return rest }
+const clean = (s: Spec, x: any) => { if (s.key !== 'users' && s.key !== 'investors') return x; const { password, ...rest } = x; return rest }
+/** Optional tables that are not in the database yet: nothing is read from, written to or listened on them. */
+const missing = new Set<string>()
 
 // ---- applying data that came from the server (never written back) ----
 let remote = 0
@@ -60,8 +71,16 @@ async function fetchTable(s: Spec) {
 const shape = (s: Spec, rows: Row[]) => s.record ? Object.fromEntries(rows.map(r => [r.id, r.data])) : rows.map(r => r.data).sort(s.sort || (() => 0))
 
 export async function loadAll() {
-  const results = await Promise.all(SPECS.map(async s => [s.key, shape(s, await fetchTable(s))] as const))
-  asRemote(() => useStore.setState(Object.fromEntries(results) as any))
+  missing.clear()
+  const results = await Promise.all(SPECS.map(async s => {
+    try { return [s.key, shape(s, await fetchTable(s))] as const }
+    catch (e) {
+      if (!s.optional) throw e
+      missing.add(s.table)
+      return [s.key, s.fallback ? s.fallback() : s.record ? {} : []] as const
+    }
+  }))
+  asRemote(() => useStore.setState({ ...Object.fromEntries(results), schemaOld: missing.size > 0 } as any))
 }
 async function reloadTable(s: Spec) {
   try { const v = shape(s, await fetchTable(s)); asRemote(() => useStore.setState({ [s.key]: v } as any)) } catch { /* offline: next change retries */ }
@@ -123,7 +142,7 @@ async function flush() {
         if (error) fail(error.message)
       }))
       const del = ops.filter(([, o]) => o.op === 'delete').map(([id]) => id)
-      if (del.length) { const { error } = await supabase.from(s.table).delete().in('id', del); if (error) fail(error.message) }
+      for (let i = 0; i < del.length; i += 200) { const { error } = await supabase.from(s.table).delete().in('id', del.slice(i, i + 200)); if (error) { fail(error.message); break } }
     }
   })()
   try { await flushing } finally { flushing = null }
@@ -145,8 +164,15 @@ function diff(s: Spec, next: any, prev: any) {
   }
   const gone = [...before.keys()].filter(id => !after.has(id))
   // safety net: a bug that empties a list must never wipe the database
-  if (gone.length > 25) { console.warn(`sync: refused to delete ${gone.length} ${s.table} rows at once`); return }
+  if (gone.length > 25 && !bulkAllowed()) { console.warn(`sync: refused to delete ${gone.length} ${s.table} rows at once`); return }
   for (const id of gone) enqueue(s.table, id, { op: 'delete' })
+}
+
+let warned = 0
+function warnMissing() {
+  if (Date.now() - warned < 8000) return
+  warned = Date.now()
+  useStore.getState().toast('This change is not saved yet: the database needs the latest update (run supabase/schema.sql in Supabase, then reload).', 'err')
 }
 
 // ---- start / stop ----
@@ -158,10 +184,15 @@ export async function startSync() {
   await loadAll()
   unsub = useStore.subscribe((s, p) => {
     if (remote) return
-    for (const spec of SPECS) { const a = (s as any)[spec.key], b = (p as any)[spec.key]; if (a !== b && a && b) diff(spec, a, b) }
+    for (const spec of SPECS) {
+      const a = (s as any)[spec.key], b = (p as any)[spec.key]
+      if (a === b || !a || !b) continue
+      if (missing.has(spec.table)) { warnMissing(); continue }
+      diff(spec, a, b)
+    }
   })
   channel = supabase.channel('dastoor-db')
-  for (const s of SPECS) channel.on('postgres_changes' as any, { event: '*', schema: 'public', table: s.table }, (p: any) => applyChange(s, p.eventType, p.new, p.old))
+  for (const s of SPECS) if (!missing.has(s.table)) channel.on('postgres_changes' as any, { event: '*', schema: 'public', table: s.table }, (p: any) => applyChange(s, p.eventType, p.new, p.old))
   channel.subscribe(status => { if (status === 'CHANNEL_ERROR') console.warn('realtime: channel error, data still saves but others\' changes need a refresh') })
 }
 

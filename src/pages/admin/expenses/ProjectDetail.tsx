@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Bar as RBar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { format, isToday, startOfMonth } from 'date-fns'
-import { ArrowLeft, CalendarDays, CheckCircle2, Download, Flame, Paperclip, Pencil, Plus, Search, Trash2, TrendingUp, Upload, Wallet, X } from 'lucide-react'
+import { ArrowLeft, BadgeDollarSign, CalendarDays, CheckCircle2, Download, Flame, Paperclip, Pencil, Plus, Search, Trash2, TrendingUp, Upload, Wallet, X } from 'lucide-react'
 import { Avatar, Badge, Bar, Button, Card, Confirm, Empty, Field, Input, Modal, PageHeader, Select, Stat, Tabs, Textarea, cx } from '../../../components/ui'
 import ExpenseModal, { type ExpenseDraft } from '../../../components/ExpenseModal'
 import ExpenseImport from '../../../components/ExpenseImport'
@@ -12,12 +12,13 @@ import { CHART_COLORS, byCategory, dailySeries } from '../../../lib/metrics'
 import { openStoredImage } from '../../../lib/docs'
 import { downloadCSV, fmtDate, n0, pkr, pkrShort } from '../../../lib/format'
 import { SITE_CATEGORIES, type ProjectExpense } from '../../../data/types'
+import { INVESTOR_SHARE, investorCut, projectMoney } from '../../../lib/investors'
 import { projectEnd, projectStats } from './Projects'
 
 export default function ProjectDetail() {
   const { id } = useParams()
   const me = useMe()!
-  const { expenseProjects, projectExpenses, users, saveProjectExpense, deleteProjectExpense, updateExpenseProject, importProjectExpenses, toast } = useStore()
+  const { expenseProjects, projectExpenses, users, investors, saveProjectExpense, deleteProjectExpense, updateExpenseProject, importProjectExpenses, setProjectSale, toast } = useStore()
   const name = useUserName()
   const p = expenseProjects.find(x => x.id === id)
   const rows = useMemo(() => projectExpenses.filter(e => e.projectId === id).sort((a, b) => +new Date(b.date) - +new Date(a.date)), [projectExpenses, id])
@@ -25,7 +26,8 @@ export default function ProjectDetail() {
   const [cat, setCat] = useState(''); const [q, setQ] = useState(''); const [day, setDay] = useState(''); const [period, setPeriod] = useState('') // '' | yyyy | yyyy-MM
   const [imp, setImp] = useState(false)
   const [edit, setEdit] = useState<Partial<ExpenseDraft> | null>(null); const [del, setDel] = useState<ProjectExpense | null>(null)
-  const [ep, setEp] = useState(false); const [pf, setPf] = useState({ name: '', location: '', budget: '', status: 'active', managerId: '', description: '', startDate: '', endDate: '' })
+  const [ep, setEp] = useState(false); const [pf, setPf] = useState({ name: '', location: '', budget: '', status: 'active', managerId: '', description: '', startDate: '', endDate: '', investorId: '' })
+  const [selling, setSelling] = useState(false); const [sf, setSf] = useState({ price: '', date: '', buyer: '', note: '' }); const [unsell, setUnsell] = useState(false)
   const [closing, setClosing] = useState(false); const [closeDate, setCloseDate] = useState('')
   if (!p) return <div className="p-10 text-center text-sm">Project not found. <Link to="/admin/projects" className="text-gold-700 underline">Back</Link></div>
   if (me.role === 'pm' && p.managerId !== me.id) return <div className="p-10 text-center"><p className="font-bold text-brand-700">This project is managed by someone else</p></div>
@@ -48,6 +50,20 @@ export default function ProjectDetail() {
   const groups = filtered.reduce<[string, ProjectExpense[]][]>((g, e) => { const k = format(new Date(e.date), 'yyyy-MM-dd'); const last = g[g.length - 1]; if (last && last[0] === k) last[1].push(e); else g.push([k, [e]]); return g }, [])
   const pct = p.budget ? s.total / p.budget * 100 : 0
   const canEdit = me.role === 'owner' || p.managerId === me.id
+  const isOwner = me.role === 'owner'
+  const investor = investors.find(i => i.id === p.investorId)
+  const money = projectMoney(p, projectExpenses)
+  const sharePct = Math.round(INVESTOR_SHARE * 100)
+  // the split for the price being typed in the sale window
+  const typed = +sf.price.replace(/\D/g, '') || 0
+  const typedProfit = typed - money.cost
+  const typedInvestor = p.investorId ? investorCut(typedProfit) : 0
+  const openSale = () => { setSf({ price: p.sale ? n0(p.sale.price) : '', date: format(p.sale ? new Date(p.sale.date) : new Date(), 'yyyy-MM-dd'), buyer: p.sale?.buyer || '', note: p.sale?.note || '' }); setSelling(true) }
+  const saveSale = () => {
+    if (!typed) return toast('Enter the sale price', 'warn')
+    setProjectSale(p.id, { price: typed, date: new Date(`${sf.date}T12:00:00`).toISOString(), buyer: sf.buyer.trim() || undefined, note: sf.note.trim() || undefined }, me.id)
+    setSelling(false); toast(investor ? `Sale recorded · ${pkr(typedInvestor)} added to ${investor.name}'s account` : 'Sale recorded')
+  }
   const exportCsv = () => downloadCSV(`${p.name} expenses.csv`, [['Date', 'Category', 'Description', 'Vendor', 'Paid by', 'Amount (PKR)', 'Entered by'], ...filtered.map(e => [format(new Date(e.date), 'yyyy-MM-dd'), e.category, e.description, e.vendor, e.paidVia, e.amount, name(e.enteredBy)])])
   const openReceipt = (rid: string) => openStoredImage(rid, `receipt-${rid}.jpg`)
   return (
@@ -55,8 +71,23 @@ export default function ProjectDetail() {
       <Link to="/admin/projects" className="mb-3 inline-flex items-center gap-1.5 text-sm text-[#7b827c] hover:text-brand-700"><ArrowLeft size={15} /> {me.role === 'pm' ? 'My projects' : 'Project expenses'}</Link>
       <PageHeader title={<span className="flex items-center gap-3">{p.name}<Badge tone={p.status === 'active' ? 'green' : p.status === 'completed' ? 'dark' : 'amber'}>{p.status === 'active' ? 'Active' : p.status === 'completed' ? 'Completed' : 'On hold'}</Badge></span>}
         sub={<span className="flex flex-wrap items-center gap-x-3 gap-y-1">{p.location}<span className="flex items-center gap-1.5"><Avatar name={name(p.managerId)} size={18} color="#9A7A2C" />{name(p.managerId)}</span><span>Started {fmtDate(p.startDate)}{done && p.endDate ? ` · completed ${fmtDate(p.endDate)}` : ''}</span>{p.description && <span>· {p.description}</span>}</span>}
-        actions={<>{me.role === 'owner' && !done && <Button variant="outline" icon={<CheckCircle2 size={14} />} onClick={() => { setCloseDate(format(rows.length ? new Date(rows[0].date) : new Date(), 'yyyy-MM-dd')); setClosing(true) }}>Mark as completed</Button>}{me.role === 'owner' && <Button variant="outline" icon={<Pencil size={14} />} onClick={() => { setPf({ name: p.name, location: p.location, budget: p.budget ? n0(p.budget) : '', status: p.status, managerId: p.managerId, description: p.description, startDate: format(new Date(p.startDate), 'yyyy-MM-dd'), endDate: format(p.endDate ? new Date(p.endDate) : end, 'yyyy-MM-dd') }); setEp(true) }}>Edit project</Button>}<Button variant="outline" icon={<Download size={15} />} onClick={exportCsv}>Export</Button>{canEdit && <Button variant="outline" icon={<Upload size={15} />} onClick={() => setImp(true)}>Import old data</Button>}{canEdit && <Button variant="gold" icon={<Plus size={15} />} onClick={() => setEdit({ projectId: p.id })}>Record expense</Button>}</>} />
+        actions={<>{isOwner && !p.sale && !p.investorId && <Button variant="outline" icon={<BadgeDollarSign size={15} />} onClick={openSale}>Record sale</Button>}{me.role === 'owner' && !done && <Button variant="outline" icon={<CheckCircle2 size={14} />} onClick={() => { setCloseDate(format(rows.length ? new Date(rows[0].date) : new Date(), 'yyyy-MM-dd')); setClosing(true) }}>Mark as completed</Button>}{me.role === 'owner' && <Button variant="outline" icon={<Pencil size={14} />} onClick={() => { setPf({ name: p.name, location: p.location, budget: p.budget ? n0(p.budget) : '', status: p.status, managerId: p.managerId, description: p.description, startDate: format(new Date(p.startDate), 'yyyy-MM-dd'), endDate: format(p.endDate ? new Date(p.endDate) : end, 'yyyy-MM-dd'), investorId: p.investorId || '' }); setEp(true) }}>Edit project</Button>}<Button variant="outline" icon={<Download size={15} />} onClick={exportCsv}>Export</Button>{canEdit && <Button variant="outline" icon={<Upload size={15} />} onClick={() => setImp(true)}>Import old data</Button>}{canEdit && <Button variant="gold" icon={<Plus size={15} />} onClick={() => setEdit({ projectId: p.id })}>Record expense</Button>}</>} />
 
+      {isOwner && (p.sale || p.investorId) && (
+        <div className="mb-5 rounded-xl border border-gold-200 bg-gold-50 p-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-gold-500 text-white"><BadgeDollarSign size={18} /></span>
+            <div className="min-w-[200px] flex-1 text-sm">
+              <p className="font-bold text-brand-700">{p.sale ? `Sold for ${pkr(money.price)} on ${fmtDate(p.sale.date)}${p.sale.buyer ? ` to ${p.sale.buyer}` : ''}` : 'Not sold yet'}</p>
+              <p className="text-xs text-[#6d6550]">{investor ? <>Built with the money of <Link to={`/admin/investors/${investor.id}`} className="font-semibold text-gold-700 hover:underline">{investor.name}</Link>. {p.sale ? '' : `When it is sold, the profit is split ${sharePct} / ${100 - sharePct}.`}</> : p.investorId ? 'Its investor was removed.' : 'Dastoor\'s own money: the whole profit is company income.'}{p.sale?.note ? ` ${p.sale.note}` : ''}</p>
+            </div>
+            {p.sale ? <span className="flex gap-2"><Button size="sm" variant="outline" icon={<Pencil size={13} />} onClick={openSale}>Edit sale</Button><Button size="sm" variant="ghost" onClick={() => setUnsell(true)}>Undo sale</Button></span> : <Button size="sm" variant="gold" icon={<BadgeDollarSign size={14} />} onClick={openSale}>Record sale</Button>}
+          </div>
+          {p.sale && <div className="mt-3 grid grid-cols-2 gap-3 border-t border-gold-200 pt-3 text-sm lg:grid-cols-5">
+            {[['Sold for', money.price], ['Total spent', money.cost], [money.profit < 0 ? 'Loss' : 'Profit', money.profit], [investor ? `${investor.name} · ${sharePct}%` : 'Investor share', money.investorShare], [`Dastoor income${investor ? ` · ${100 - sharePct}%` : ''}`, money.companyShare]].map(([l, v]) => <div key={l as string}><p className="text-[11px] text-[#8a7f60]">{l}</p><p className={cx('num font-extrabold', (v as number) < 0 ? 'text-[#B23B2E]' : 'text-brand-700')}>{pkr(v as number)}</p></div>)}
+          </div>}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Stat label="Total spent" value={pkrShort(s.total)} sub={p.budget ? `${pct.toFixed(0)}% of ${pkrShort(p.budget)} budget` : 'No budget set'} tone={pct > 90 ? 'down' : 'neutral'} icon={<Wallet size={16} />} />
         <Stat label={done ? 'Days in total' : 'Days running'} value={s.days} sub={`Money spent on ${s.spendDays} of them`} icon={<CalendarDays size={16} />} />
@@ -115,13 +146,31 @@ export default function ProjectDetail() {
         <div className="space-y-3 text-sm"><p className="text-[#555]">The project moves to the Completed tab and its figures stop counting days after this date. You can still add or correct old entries, and reopen it from Edit project.</p><Field label="Completion date"><Input type="date" value={closeDate} min={format(new Date(p.startDate), 'yyyy-MM-dd')} max={format(new Date(), 'yyyy-MM-dd')} onChange={e => setCloseDate(e.target.value)} /></Field></div>
       </Modal>
       <Confirm open={!!del} onClose={() => setDel(null)} danger title="Delete this entry?" confirmLabel="Delete" body={del && <>Remove <b>{pkr(del.amount)}</b> · {del.description} on {fmtDate(del.date)}? The deletion is recorded in the activity log.</>} onConfirm={() => { deleteProjectExpense(del!.id, me.id); toast('Entry deleted') }} />
-      <Modal open={ep} onClose={() => setEp(false)} title="Edit project" width={480} footer={<><Button variant="outline" onClick={() => setEp(false)}>Cancel</Button><Button onClick={() => { if (!pf.name.trim()) return toast('The project needs a name', 'warn'); if (pf.status === 'completed' && pf.endDate < pf.startDate) return toast('The completion date is before the start date', 'warn'); updateExpenseProject(p.id, { name: pf.name.trim(), location: pf.location, budget: +pf.budget.replace(/\D/g, '') || 0, status: pf.status as any, managerId: pf.managerId, description: pf.description, startDate: new Date(`${pf.startDate}T12:00:00`).toISOString(), endDate: pf.status === 'completed' ? new Date(`${pf.endDate}T12:00:00`).toISOString() : undefined }); setEp(false); toast('Project updated') }}>Save</Button></>}>
+      <Modal open={ep} onClose={() => setEp(false)} title="Edit project" width={480} footer={<><Button variant="outline" onClick={() => setEp(false)}>Cancel</Button><Button onClick={() => { if (!pf.name.trim()) return toast('The project needs a name', 'warn'); if (pf.status === 'completed' && pf.endDate < pf.startDate) return toast('The completion date is before the start date', 'warn'); updateExpenseProject(p.id, { name: pf.name.trim(), location: pf.location, budget: +pf.budget.replace(/\D/g, '') || 0, status: pf.status as any, managerId: pf.managerId, description: pf.description, startDate: new Date(`${pf.startDate}T12:00:00`).toISOString(), endDate: pf.status === 'completed' ? new Date(`${pf.endDate}T12:00:00`).toISOString() : undefined, investorId: pf.investorId || undefined }); setEp(false); toast('Project updated') }}>Save</Button></>}>
         <div className="space-y-3"><Field label="Name"><Input value={pf.name} onChange={e => setPf({ ...pf, name: e.target.value })} /></Field><Field label="Location"><Input value={pf.location} onChange={e => setPf({ ...pf, location: e.target.value })} /></Field>
           <div className="grid gap-3 sm:grid-cols-2"><Field label="Budget (PKR) · optional" hint="Planned total spend. Empty = no budget"><Input value={pf.budget} onChange={e => { const d = e.target.value.replace(/\D/g, ''); setPf({ ...pf, budget: d ? Number(d).toLocaleString('en-PK') : '' }) }} /></Field><Field label="Status"><Select value={pf.status} onChange={e => setPf({ ...pf, status: e.target.value })}><option value="active">Active</option><option value="on hold">On hold</option><option value="completed">Completed</option></Select></Field></div>
           <div className="grid gap-3 sm:grid-cols-2"><Field label="Start date"><Input type="date" value={pf.startDate} max={format(new Date(), 'yyyy-MM-dd')} onChange={e => setPf({ ...pf, startDate: e.target.value })} /></Field>{pf.status === 'completed' && <Field label="Completion date"><Input type="date" value={pf.endDate} min={pf.startDate} max={format(new Date(), 'yyyy-MM-dd')} onChange={e => setPf({ ...pf, endDate: e.target.value })} /></Field>}</div>
           <Field label="Project manager" hint="To add a new one: Settings → Team accounts → Add person, role Project manager"><Select value={pf.managerId} onChange={e => setPf({ ...pf, managerId: e.target.value })}>{users.filter(u => u.role === 'pm').map(u => <option key={u.id} value={u.id}>{u.name}{u.active ? '' : ' (deactivated)'}</option>)}<option value={me.id}>{me.name} (owner, no separate manager)</option></Select></Field>
+          <Field label="Built with an investor's money?" hint={p.sale ? 'This project is sold: changing the investor moves its profit share to the new account.' : 'The investor sees this project and its spending in their account.'}><Select value={pf.investorId} onChange={e => setPf({ ...pf, investorId: e.target.value })}><option value="">No, Dastoor's own money</option>{investors.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</Select></Field>
           <Field label="Description"><Textarea value={pf.description} onChange={e => setPf({ ...pf, description: e.target.value })} /></Field></div>
       </Modal>
+      <Modal open={selling} onClose={() => setSelling(false)} title={p.sale ? `Edit the sale of ${p.name}` : `Record the sale of ${p.name}`} width={500} footer={<><Button variant="outline" onClick={() => setSelling(false)}>Cancel</Button><Button icon={<BadgeDollarSign size={15} />} onClick={saveSale}>{p.sale ? 'Save sale' : 'Record sale'}</Button></>}>
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Sold for (PKR)"><Input value={sf.price} onChange={e => { const d = e.target.value.replace(/\D/g, ''); setSf({ ...sf, price: d ? Number(d).toLocaleString('en-PK') : '' }) }} inputMode="numeric" placeholder="e.g. 38,500,000" autoFocus /></Field>
+            <Field label="Sale date"><Input type="date" value={sf.date} max={format(new Date(), 'yyyy-MM-dd')} onChange={e => setSf({ ...sf, date: e.target.value })} /></Field>
+          </div>
+          <Field label="Buyer (optional)"><Input value={sf.buyer} onChange={e => setSf({ ...sf, buyer: e.target.value })} /></Field>
+          <Field label="Note (optional)"><Input value={sf.note} onChange={e => setSf({ ...sf, note: e.target.value })} placeholder="e.g. Payment in two parts" /></Field>
+          <div className="rounded-lg border border-line bg-[#FAF9F6] p-4 text-sm">
+            {([['Sold for', typed], ['Total spent on the project', -money.cost], [typedProfit < 0 ? 'Loss' : 'Profit', typedProfit, true], ...(p.investorId ? [[typedProfit < 0 ? `${investor?.name || 'Investor'} · no share of a loss` : `${investor?.name || 'Investor'} · ${sharePct}%`, typedInvestor], [typedProfit < 0 ? 'Dastoor carries the loss' : `Dastoor income · ${100 - sharePct}%`, typedProfit - typedInvestor, true]] : [['Dastoor income (no investor)', typedProfit, true]])] as [string, number, boolean?][]).map(([l, v, b]) => (
+              <div key={l} className={cx('flex justify-between border-b border-[#EEE9DD] py-1.5 last:border-0', b && 'font-bold text-brand-700', typed > 0 && v < 0 && b && 'text-[#B23B2E]')}><span>{l}</span><span className="num">{typed ? pkr(v) : '—'}</span></div>
+            ))}
+          </div>
+          <p className="text-xs text-[#8b8f88]">{investor ? `${investor.name}'s share of a profit is added to their account at once and they see it when they sign in. A loss is Dastoor's alone. ` : ''}The project is marked as completed. Expenses added later change the profit and the split automatically.</p>
+        </div>
+      </Modal>
+      <Confirm open={unsell} onClose={() => setUnsell(false)} danger title="Undo this sale?" confirmLabel="Undo sale" body={<>The sale of <b>{p.name}</b> is removed{investor ? <> and <b>{pkr(money.investorShare)}</b> comes off {investor.name}'s account</> : ''}. The project stays completed; its expenses are not touched.</>} onConfirm={() => { setProjectSale(p.id, null, me.id); toast('Sale removed') }} />
     </div>
   )
 }

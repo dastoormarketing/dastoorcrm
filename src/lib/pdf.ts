@@ -31,23 +31,27 @@ export async function buildPlanPdf(plan: PaymentPlan, ctx: { projectName: string
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(207, 220, 210)
   doc.text(`Issued ${format(new Date(plan.createdAt), 'd MMM yyyy')} · valid until ${format(addDays(new Date(plan.createdAt), 7), 'd MMM yyyy')}`, W - 14, 23.5, { align: 'right' })
   doc.setFillColor(...GOLD); doc.rect(0, 30, W, 1.6, 'F')
-  doc.setTextColor(...GOLD); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text(`PAYMENT PLAN · ${ctx.projectName.toUpperCase()}`, 14, 42, { charSpace: 0.6 })
-  doc.setTextColor(...G); doc.setFontSize(20); doc.text(plan.unitLabel, 14, 51)
+  doc.setTextColor(...GOLD); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text(['PAYMENT PLAN', ctx.projectName.toUpperCase()].filter(Boolean).join(' · '), 14, 42, { charSpace: 0.6 })
+  doc.setTextColor(...G); doc.setFontSize(20); doc.text(doc.splitTextToSize(plan.unitLabel, W - 28)[0], 14, 51)
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(100, 100, 100)
-  doc.text(`${plan.category}${ctx.floor ? ` · ${ctx.floor} floor` : ''} · ${plan.area.toLocaleString('en-PK')} sq ft   |   Prepared for ${plan.clientName || 'Client'} by ${ctx.agentName}`, 14, 57.5)
+  // what the property is: type, floor and size, leaving out whatever was not entered
+  const about = [plan.category, ctx.floor ? `${ctx.floor} floor` : '', plan.area > 0 ? `${plan.area.toLocaleString('en-PK')} sq ft` : ''].filter(Boolean).join(' · ')
+  doc.text(`${about ? `${about}   |   ` : ''}Prepared for ${plan.clientName || 'Client'} by ${ctx.agentName}`, 14, 57.5)
   let y = 63
-  if (plan.mapX != null) {
-    const snap = await plotSnapshot(plan.mapX, plan.mapY!, plan.unitLabel.split(' · ')[0], 1100, 560)
+  // the map picture is a nicety: if it cannot be loaded (e.g. the plan was removed), the PDF is still made
+  const snap = plan.mapX != null ? await plotSnapshot(plan.mapX, plan.mapY!, plan.unitLabel.split(' · ')[0], 1100, 560, plan.mapId).catch(() => '') : ''
+  if (snap) {
     doc.addImage(snap, 'JPEG', 14, y, W - 28, (W - 28) * 560 / 1100); y += (W - 28) * 560 / 1100 + 3
-    doc.setFontSize(7.5); doc.setTextColor(130, 130, 130); doc.text(`Location taken from the ${ctx.projectName} master plan. Your plot is circled in gold.`, 14, y + 1.5); y += 7
+    doc.setFontSize(7.5); doc.setTextColor(130, 130, 130); doc.text(plan.mapId ? `Location taken from the ${ctx.projectName} plan. Your unit is circled in gold.` : `Location taken from the ${ctx.projectName} master plan. Your plot is circled in gold.`, 14, y + 1.5); y += 7
   } else {
     doc.setFillColor(248, 245, 238); doc.roundedRect(14, y, W - 28, 26, 2, 2, 'F')
-    doc.setFontSize(9); doc.setTextColor(...G); doc.setFont('helvetica', 'bold'); doc.text(`${ctx.projectName} · ${ctx.developer}`, 20, y + 10)
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(90, 90, 90); doc.text(`${plan.unitLabel}${ctx.floor ? ` · ${ctx.floor} floor` : ''} · ${plan.area.toLocaleString('en-PK')} sq ft · ${plan.category}`, 20, y + 17); y += 33
+    doc.setFontSize(9); doc.setTextColor(...G); doc.setFont('helvetica', 'bold'); doc.text([ctx.projectName, ctx.developer].filter(Boolean).join(' · ') || plan.unitLabel, 20, y + 10)
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(90, 90, 90); doc.text(doc.splitTextToSize([plan.unitLabel, ctx.floor ? `${ctx.floor} floor` : '', plan.area > 0 ? `${plan.area.toLocaleString('en-PK')} sq ft` : '', plan.category].filter(Boolean).join(' · '), W - 40)[0], 20, y + 17); y += 33
   }
   const rows: (string | { content: string; styles?: any })[][] = [
-    ['Rate per sq ft', rs(plan.rate)],
-    ...(plan.discount ? [['Discount per sq ft', `− ${rs(plan.discount)}`]] : []),
+    ...(plan.lumpSum
+      ? [['Total price', rs(r.gross)], ...(plan.discount ? [['Discount', `− ${rs(plan.discount)}`]] : [])]
+      : [['Rate per sq ft', rs(plan.rate)], ...(plan.discount ? [['Discount per sq ft', `− ${rs(plan.discount)}`]] : [])]),
     [{ content: 'Net price', styles: { fontStyle: 'bold' } }, { content: rs(r.net), styles: { fontStyle: 'bold' } }],
     [`Down payment (${plan.downPct}%)`, rs(r.down)],
     ...r.milestones.map(m => [`${m.label} (${m.pct}%)`, rs(m.amount)]),
@@ -84,9 +88,9 @@ export async function buildPlanPdf(plan: PaymentPlan, ctx: { projectName: string
   doc.setFillColor(246, 242, 230); doc.rect(14, y, W - 28, 8, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...G)
   doc.text('Total of instalments', 17, y + 5.4); doc.text(rs(r.balance), W - 17, y + 5.4, { align: 'right' }); y += 15
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(80, 80, 80)
-  const terms = `Terms. Instalments are rounded to the rupee and the final instalment is adjusted so the total matches exactly. Charges marked "payable separately" are not part of the price. Rates follow the ${ctx.projectName} price list in force on the issue date. This plan is valid for 7 days.`
+  const terms = `Terms. Instalments are rounded to the rupee and the final instalment is adjusted so the total matches exactly. Charges marked "payable separately" are not part of the price. ${plan.unitKey && ctx.projectName ? `Rates follow the ${ctx.projectName} price list in force on the issue date. ` : ''}This plan is valid for 7 days.`
   doc.text(doc.splitTextToSize(terms, W - 28), 14, y); y += 16
-  doc.text(doc.splitTextToSize(`Payment account. Payments are made to the developer's account for ${ctx.projectName} (${ctx.developer}). Ask your Dastoor advisor for the account title and IBAN.`, W - 28), 14, y); y += 26
+  doc.text(doc.splitTextToSize(ctx.developer ? `Payment account. Payments are made to the developer's account for ${ctx.projectName} (${ctx.developer}). Ask your Dastoor advisor for the account title and IBAN.` : 'Payment account. Ask your Dastoor advisor for the account title and IBAN before making any payment.', W - 28), 14, y); y += 26
   doc.setDrawColor(150, 150, 150); doc.line(14, y, 74, y); doc.line(90, y, 150, y)
   doc.setFontSize(8); doc.setTextColor(130, 130, 130); doc.text('Client signature', 14, y + 4.5); doc.text(`For Dastoor · ${ctx.agentName}`, 90, y + 4.5)
   footer(doc, 2)

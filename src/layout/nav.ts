@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, FileText, FolderOpen, Grid3x3, HardHat, History, Inbox, Kanban, LayoutDashboard, Map, MessageCircle, Receipt, Settings, Users, Workflow, type LucideIcon } from 'lucide-react'
+import { BarChart3, CalendarDays, FileText, FolderOpen, Grid3x3, Handshake, HardHat, History, ReceiptText, Inbox, Kanban, LayoutDashboard, Map, MessageCircle, Receipt, Settings, Users, Workflow, type LucideIcon } from 'lucide-react'
 import type { Role } from '../data/types'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon; roles: Role[]; badge?: 'inbox' | 'chats' | 'overdue' | 'approvals' }
@@ -13,6 +13,7 @@ export const NAV: NavGroup[] = [
     { to: 'master-plans', label: 'Master plans', icon: Map, roles: ['owner', 'manager', 'agent', 'admin'] },
     { to: 'inventory', label: 'Inventory', icon: Grid3x3, roles: ['owner', 'manager', 'agent', 'admin'] },
     { to: 'payment-plans', label: 'Payment plans', icon: FileText, roles: ['owner', 'manager', 'agent', 'admin'], badge: 'approvals' },
+    { to: 'bills', label: 'Bills', icon: ReceiptText, roles: ['owner', 'manager', 'admin'] },
   ] },
   { group: 'CRM', items: [
     { to: 'leads', label: 'Lead inbox', icon: Inbox, roles: ['owner', 'manager'], badge: 'inbox' },
@@ -22,9 +23,10 @@ export const NAV: NavGroup[] = [
     { to: 'whatsapp', label: 'WhatsApp', icon: MessageCircle, roles: SALES, badge: 'chats' },
     { to: 'follow-ups', label: 'Follow-ups', icon: CalendarDays, roles: SALES, badge: 'overdue' },
   ] },
-  { group: 'Expenses', items: [
+  { group: 'Projects & money', items: [
     { to: 'projects', label: 'Project expenses', icon: HardHat, roles: ['owner', 'pm'] },
     { to: 'office-expenses', label: 'Office expenses', icon: Receipt, roles: ['owner', 'admin'] },
+    { to: 'investors', label: 'Investors', icon: Handshake, roles: ['owner'] },
   ] },
   { group: 'Insights', items: [
     { to: 'team', label: 'Team & reports', icon: BarChart3, roles: ['owner', 'manager'] },

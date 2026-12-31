@@ -3,9 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Download, Filter, Plus, Search, Workflow, Zap, AlertTriangle } from 'lucide-react'
 import { Avatar, Badge, Button, Card, Empty, Modal, PageHeader, Select, SourceChip, StageBadge, Tabs, cx } from '../../../components/ui'
 import AddLeadModal from '../../../components/AddLeadModal'
-import { useMe, useStore, useUserName } from '../../../store/useStore'
+import { useMe, useProjects, useStore, useUserName } from '../../../store/useStore'
 import { ago, downloadCSV, maskPhone, prettyPhone } from '../../../lib/format'
-import { SALES_PROJECTS } from '../../../data/seed'
 import { SOURCE_LABEL, STAGE_LABEL, type LeadSource } from '../../../data/types'
 import { LIVE } from '../../../lib/supabase'
 
@@ -13,6 +12,7 @@ type View = 'unassigned' | 'all' | 'own' | 'duplicates' | 'overdue'
 
 export default function Inbox() {
   const me = useMe()!
+  const projects = useProjects()
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
   const view = (params.get('view') || 'unassigned') as View
@@ -37,7 +37,7 @@ export default function Inbox() {
   const assign = (ids: string[], uid: string) => { if (!uid) return toast('Choose an agent first', 'warn'); assignLeads(ids, uid, me.id); setSel([]); toast(`${ids.length} lead${ids.length > 1 ? 's' : ''} assigned to ${name(uid)} · they have been notified`) }
   const simulate = () => { const l = simulateIncomingLead(); toast(l.assignedTo ? `New ${SOURCE_LABEL[l.source]} lead · auto-assigned to ${name(l.assignedTo)}` : `New ${SOURCE_LABEL[l.source]} lead in the inbox`) }
   const dupLead = leads.find(l => l.id === dupFor); const dupOrig = leads.find(l => l.id === dupLead?.duplicateOf)
-  const exportCsv = () => downloadCSV('leads.csv', [['Name', 'Phone', 'Source', 'Campaign', 'Project', 'Interest', 'Budget', 'Stage', 'Assigned to', 'Received'], ...list.map(l => [l.name, prettyPhone(l.phone), SOURCE_LABEL[l.source], l.campaign, SALES_PROJECTS.find(p => p.id === l.projectId)?.name || '', l.interest, l.budget, STAGE_LABEL[l.stage], l.assignedTo ? name(l.assignedTo) : '', new Date(l.createdAt).toLocaleString()])])
+  const exportCsv = () => downloadCSV('leads.csv', [['Name', 'Phone', 'Source', 'Campaign', 'Project', 'Interest', 'Budget', 'Stage', 'Assigned to', 'Received'], ...list.map(l => [l.name, prettyPhone(l.phone), SOURCE_LABEL[l.source], l.campaign, projects.find(p => p.id === l.projectId)?.name || '', l.interest, l.budget, STAGE_LABEL[l.stage], l.assignedTo ? name(l.assignedTo) : '', new Date(l.createdAt).toLocaleString()])])
   return (
     <div className="mx-auto max-w-[1400px] p-5 lg:p-8">
       <PageHeader title="Lead inbox" sub="Every lead from Facebook, Instagram, WhatsApp, property portals and the team, in one place" actions={<>
@@ -61,7 +61,7 @@ export default function Inbox() {
           <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-[#DCD8CD] px-3 py-2"><Search size={15} className="text-[#999]" /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Name or phone" className="w-full bg-transparent text-sm outline-none" /></div>
           <Filter size={15} className="text-[#999]" />
           <Select value={src} onChange={e => setSrc(e.target.value as any)} className="w-auto"><option value="">All sources</option>{(Object.keys(SOURCE_LABEL) as LeadSource[]).map(s => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}</Select>
-          <Select value={proj} onChange={e => setProj(e.target.value)} className="w-auto"><option value="">All projects</option>{SALES_PROJECTS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+          <Select value={proj} onChange={e => setProj(e.target.value)} className="w-auto"><option value="">All projects</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
         </div>
         {list.length === 0 ? <Empty title={view === 'unassigned' ? 'Inbox zero' : 'No leads here'} sub={view === 'unassigned' ? 'Every lead has an owner. New Meta and WhatsApp leads will appear here.' : 'Try another filter.'} action={view === 'unassigned' && !LIVE ? <Button variant="outline" icon={<Zap size={15} />} onClick={simulate}>Test an incoming lead</Button> : undefined} /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
@@ -71,7 +71,7 @@ export default function Inbox() {
                 <td className="td pl-5"><input type="checkbox" checked={sel.includes(l.id)} onChange={() => toggle(l.id)} className="accent-[#1E3A24]" aria-label={`Select ${l.name}`} /></td>
                 <td className="td"><Link to={`/admin/lead/${l.id}`} className="font-semibold text-brand-700 hover:underline">{l.name}</Link>{l.hot && <Badge tone="gold" className="ml-1.5">Hot</Badge>}<p className="text-[11px] text-[#999]">{me.role === 'owner' ? prettyPhone(l.phone) : maskPhone(l.phone)}</p></td>
                 <td className="td"><SourceChip source={l.source} ownSource={l.ownSource} /><p className="mt-0.5 text-[11px] text-[#999]">{l.campaign}</p></td>
-                <td className="td">{l.interest}<p className="text-[11px] text-[#999]">{SALES_PROJECTS.find(p => p.id === l.projectId)?.name}</p></td>
+                <td className="td">{l.interest}<p className="text-[11px] text-[#999]">{projects.find(p => p.id === l.projectId)?.name}</p></td>
                 <td className="td whitespace-nowrap">{l.budget || '—'}</td>
                 <td className={cx('td whitespace-nowrap', !l.assignedTo && Date.now() - +new Date(l.createdAt) > 15 * 60000 ? 'font-semibold text-[#B23B2E]' : 'text-[#666]')}>{ago(l.createdAt)}</td>
                 <td className="td"><StageBadge stage={l.stage} /></td>

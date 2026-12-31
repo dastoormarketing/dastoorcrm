@@ -33,3 +33,6 @@ dist-ssr
 .wrangler
 .dev.vars*
 *.local.*
+
+# Supabase CLI local files
+supabase/.temp
