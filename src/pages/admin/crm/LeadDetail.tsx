@@ -57,9 +57,9 @@ export default function LeadDetail() {
               <Button size="sm" variant="outline" icon={<CalendarDays size={14} />} onClick={() => openFu('visit')}>Visit</Button>
             </div></div>
           </Card>
-          {lead.form && <Card title={lead.source === 'website' ? 'Website message' : `${lead.source === 'instagram' ? 'Instagram' : lead.source === 'facebook' ? 'Facebook' : ''} form answers`}><div className="space-y-2.5 text-sm">{Object.entries(lead.form).map(([k, v]) => <div key={k}><p className="text-[11px] text-[#8b8f88]">{k}</p><p className="font-semibold">{v}</p></div>)}</div></Card>}
+          {lead.form && <Card title={lead.source === 'website' ? 'Website message' : `${lead.source === 'instagram' ? 'Instagram' : lead.source === 'facebook' ? 'Facebook' : ''} form answers`}><div className="grid gap-2.5 text-sm sm:grid-cols-3 xl:grid-cols-1">{Object.entries(lead.form).map(([k, v]) => <div key={k}><p className="text-[11px] text-[#8b8f88]">{k}</p><p className="font-semibold">{v}</p></div>)}</div></Card>}
           <Card title="Details">
-            <div className="space-y-3 text-sm">
+            <div className="grid gap-3 text-sm sm:grid-cols-3 xl:grid-cols-1">
               {[['Project', proj?.name], ['Interested in', lead.interest], ['Budget', lead.budget || '—'], ['Campaign', lead.campaign || '—'], ['Received', `${fmtDate(lead.createdAt)} · ${ago(lead.createdAt)}`]].map(([k, v]) => <div key={k}><p className="text-[11px] text-[#8b8f88]">{k}</p><p className="font-semibold">{v}</p></div>)}
               <div><p className="text-[11px] text-[#8b8f88]">Assigned to</p>{isOwner ? <Select value={lead.assignedTo || ''} onChange={e => { if (e.target.value) { assignLeads([lead.id], e.target.value, me.id); toast(`Reassigned to ${name(e.target.value)}`) } }} className="mt-1 py-1.5"><option value="" disabled>Not assigned</option>{users.filter(u => u.role === 'agent' && u.active).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</Select> : <p className="font-semibold">{name(lead.assignedTo)}</p>}</div>
             </div>

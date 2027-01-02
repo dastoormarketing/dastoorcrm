@@ -101,8 +101,8 @@ export default function Inventory() {
       <Card className="mt-5" pad={false}>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
           <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-[#DCD8CD] px-3 py-2"><Search size={15} className="text-[#999]" /><input value={q} onChange={e => setQ(e.target.value)} placeholder={isPlots ? 'Plot number' : 'Unit number, e.g. 237'} className="w-full bg-transparent text-sm outline-none" /></div>
-          <Select value={cat} onChange={e => setCat(e.target.value)} className="w-auto"><option value="">All categories</option>{cats.map(c => <option key={c}>{c}</option>)}</Select>
-          <Select value={status} onChange={e => setStatus(e.target.value as any)} className="w-auto"><option value="">All statuses</option>{(Object.keys(UNIT_STATUS_LABEL) as UnitStatus[]).map(s => <option key={s} value={s}>{UNIT_STATUS_LABEL[s]}</option>)}</Select>
+          <Select value={cat} onChange={e => setCat(e.target.value)} className="w-auto min-w-0 flex-1 sm:flex-none"><option value="">All categories</option>{cats.map(c => <option key={c}>{c}</option>)}</Select>
+          <Select value={status} onChange={e => setStatus(e.target.value as any)} className="w-auto min-w-0 flex-1 sm:flex-none"><option value="">All statuses</option>{(Object.keys(UNIT_STATUS_LABEL) as UnitStatus[]).map(s => <option key={s} value={s}>{UNIT_STATUS_LABEL[s]}</option>)}</Select>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

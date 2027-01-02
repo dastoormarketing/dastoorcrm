@@ -284,6 +284,7 @@ export function seedAll(): Seed {
   const investors: Investor[] = [{
     id: 'inv1', name: 'Haji Abdul Rehman', phone: '+923005551122', email: '', address: 'House 22, Street 4, Bahria Town Phase 7, Rawalpindi', notes: 'Introduced by Faisal Mehmood. Prefers houses over commercial.',
     loginEmail: 'investor@dastoor.pk', password: 'demo123', active: true, createdAt: iso(subDays(now, 265)), createdBy: 'u_owner',
+    purpose: 'Construction',
     contributions: [{ id: 'm1', date: iso(subDays(now, 262)), amount: 32_000_000, note: 'First investment · bank transfer' }, { id: 'm2', date: iso(subDays(now, 33)), amount: 40_000_000, note: 'For Executive Villas' }],
     payouts: [{ id: 'm3', date: iso(subDays(now, 35)), amount: 10_000_000, note: 'Part payment after the sale of House 14' }],
   }]

@@ -113,7 +113,14 @@ export type Investor = {
   id: string; name: string; phone?: string; email?: string; address?: string; notes?: string
   loginEmail: string; authId?: string; password?: string; active: boolean; createdAt: string; createdBy?: string
   contributions: MoneyEntry[]; payouts: MoneyEntry[]
+  /** what the money is for, e.g. construction, or buying and selling plots */
+  purpose?: string
+  /** profit the owner added to the account by hand, e.g. from a plot bought and sold with the investor's money */
+  profits?: MoneyEntry[]
 }
+/** the three lists of money on an investor's account */
+export type InvestorMoneyKind = 'contributions' | 'payouts' | 'profits'
+export const INVESTOR_PURPOSES = ['Construction', 'Plot purchase and sale', 'Construction and plots'] as const
 
 export const BILL_KINDS = ['Bill', 'Invoice', 'Receipt', 'Quotation'] as const
 export type BillKind = typeof BILL_KINDS[number]

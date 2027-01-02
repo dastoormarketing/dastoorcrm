@@ -1,6 +1,6 @@
 /**
  * POST /api/investors · investor sign-ins (owner only). Called from the Investors pages.
- *   { action: 'create', password, investor: { name, phone, email, address, notes, contributions } }
+ *   { action: 'create', password, investor: { name, phone, email, address, purpose, notes } }
  *       makes the Supabase login and the investor profile; the login email is the investor's own email,
  *       or a generated one when they have none
  *   { action: 'password', id, password }
@@ -49,8 +49,8 @@ export const POST = handle(async req => {
     }
     if (error || !data.user) throw new HttpError(400, /already|registered|exists/i.test(error?.message || '') ? 'This email already has a login. Use another email, or leave it empty and a sign-in name is made for them.' : error?.message || 'Could not create the login')
     const investor = {
-      id: uid('inv'), name, phone: p.phone ? normalizePhone(String(p.phone)) : '', email, address: String(p.address || '').slice(0, 300), notes: String(p.notes || '').slice(0, 2000),
-      loginEmail, authId: data.user.id, active: true, createdAt: now(), createdBy: me.id, contributions: money(p.contributions), payouts: [],
+      id: uid('inv'), name, phone: p.phone ? normalizePhone(String(p.phone)) : '', email, address: String(p.address || '').slice(0, 300), purpose: String(p.purpose || '').trim().slice(0, 120), notes: String(p.notes || '').slice(0, 2000),
+      loginEmail, authId: data.user.id, active: true, createdAt: now(), createdBy: me.id, contributions: money(p.contributions), payouts: [], profits: [],
     }
     const ins = await s.from('investors').insert({ id: investor.id, data: investor })
     if (ins.error) { await s.auth.admin.deleteUser(data.user.id); throw new HttpError(500, /investors/.test(ins.error.message) ? 'The database needs the latest update: run supabase/schema.sql in Supabase first.' : ins.error.message) }

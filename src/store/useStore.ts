@@ -6,7 +6,7 @@ import { SALES_PROJECTS, seedAll, seedDocs, seedPriceList, seedRules, seedTowerU
 import { LIVE } from '../lib/supabase'
 import { bulk } from '../lib/bulk'
 import { dueMoves, ownLeadStays, routeLead, type Move } from '../lib/rules'
-import type { Activity, Approval, Bill, ChatMessage, Doc, ExpenseProject, Investor, Lead, LeadSource, MapSheet, MoneyEntry, Notification, OfficeExpense, PaymentPlan, PriceRow, ProjectExpense, ProjectSale, Rule, SalesProject, Stage, Task, Unit, UnitOverride, UnitStatus, User } from '../data/types'
+import type { Activity, Approval, Bill, ChatMessage, Doc, ExpenseProject, Investor, InvestorMoneyKind, Lead, LeadSource, MapSheet, MoneyEntry, Notification, OfficeExpense, PaymentPlan, PriceRow, ProjectExpense, ProjectSale, Rule, SalesProject, Stage, Task, Unit, UnitOverride, UnitStatus, User } from '../data/types'
 import { SOURCE_LABEL, STAGE_LABEL } from '../data/types'
 
 type Data = {
@@ -126,8 +126,8 @@ type Actions = {
   addInvestor: (i: Omit<Investor, 'id' | 'createdAt' | 'active'> & { id?: string }, byUserId: string) => Investor
   updateInvestor: (id: string, patch: Partial<Investor>) => void
   deleteInvestor: (id: string, byUserId: string) => void
-  addInvestorMoney: (id: string, kind: 'contributions' | 'payouts', entry: Omit<MoneyEntry, 'id'>, byUserId: string) => void
-  removeInvestorMoney: (id: string, kind: 'contributions' | 'payouts', entryId: string, byUserId: string) => void
+  addInvestorMoney: (id: string, kind: InvestorMoneyKind, entry: Omit<MoneyEntry, 'id'>, byUserId: string) => void
+  removeInvestorMoney: (id: string, kind: InvestorMoneyKind, entryId: string, byUserId: string) => void
   /** records (or with null, undoes) the sale of a construction project */
   setProjectSale: (projectId: string, sale: ProjectSale | null, byUserId: string) => void
 
@@ -493,12 +493,12 @@ export const useStore = create<State & Actions>()(persist((set, get) => ({
   addInvestorMoney: (id, kind, entry, byUserId) => {
     const inv = get().investors.find(x => x.id === id); if (!inv) return
     set(s => ({ investors: s.investors.map(x => x.id === id ? { ...x, [kind]: [...(x[kind] || []), { ...entry, id: uid('m') }] } : x) }))
-    get().log({ userId: byUserId, type: 'expense', text: `${kind === 'contributions' ? 'Received' : 'Paid out'} PKR ${entry.amount.toLocaleString('en-PK')} ${kind === 'contributions' ? 'from' : 'to'} investor ${inv.name}`, target: 'Investors' })
+    get().log({ userId: byUserId, type: 'expense', text: kind === 'profits' ? `Added a profit of PKR ${entry.amount.toLocaleString('en-PK')} to the account of investor ${inv.name}` : `${kind === 'contributions' ? 'Received' : 'Paid out'} PKR ${entry.amount.toLocaleString('en-PK')} ${kind === 'contributions' ? 'from' : 'to'} investor ${inv.name}`, target: 'Investors' })
   },
   removeInvestorMoney: (id, kind, entryId, byUserId) => {
     const inv = get().investors.find(x => x.id === id); const e = inv?.[kind]?.find(m => m.id === entryId); if (!inv || !e) return
-    set(s => ({ investors: s.investors.map(x => x.id === id ? { ...x, [kind]: x[kind].filter(m => m.id !== entryId) } : x) }))
-    get().log({ userId: byUserId, type: 'expense', text: `Deleted a ${kind === 'contributions' ? 'payment received from' : 'payout to'} investor ${inv.name} · PKR ${e.amount.toLocaleString('en-PK')}`, target: 'Investors' })
+    set(s => ({ investors: s.investors.map(x => x.id === id ? { ...x, [kind]: (x[kind] || []).filter(m => m.id !== entryId) } : x) }))
+    get().log({ userId: byUserId, type: 'expense', text: `Deleted a ${kind === 'contributions' ? 'payment received from' : kind === 'profits' ? 'profit added for' : 'payout to'} investor ${inv.name} · PKR ${e.amount.toLocaleString('en-PK')}`, target: 'Investors' })
   },
   setProjectSale: (projectId, sale, byUserId) => {
     const p = get().expenseProjects.find(x => x.id === projectId); if (!p) return

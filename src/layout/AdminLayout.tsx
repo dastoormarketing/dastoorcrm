@@ -24,9 +24,9 @@ export default function AdminLayout() {
   const section = loc.pathname.replace(/^\/admin\/?/, '').split('/')[0]
   const allowed = canAccess(me.role, section)
   return (
-    <div className="flex h-screen overflow-hidden bg-paper">
-      <Sidebar className="hidden lg:flex" />
-      {mobileNav && <div className="fixed inset-0 z-40 flex lg:hidden" onClick={() => setMobileNav(false)}><div className="absolute inset-0 bg-black/40" /><Sidebar className="relative z-10 flex" onClose={() => setMobileNav(false)} /></div>}
+    <div className="flex h-dvh overflow-hidden bg-paper">
+      <Sidebar className="hidden xl:flex" />
+      {mobileNav && <div className="fixed inset-0 z-40 flex xl:hidden" onClick={() => setMobileNav(false)}><div className="absolute inset-0 bg-black/40" /><Sidebar className="relative z-10 flex" onClose={() => setMobileNav(false)} /></div>}
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setMobileNav(true)} />
         <main className="scroll-thin flex-1 overflow-y-auto">
@@ -82,7 +82,7 @@ function Sidebar({ className, onClose }: { className?: string; onClose?: () => v
     <aside className={cx('w-[248px] flex-none flex-col bg-gradient-to-b from-[#22462C] via-[#1A3621] to-[#132A19] px-3 py-5 text-[#cfdcd2]', className)}>
       <div className="mb-6 flex items-center justify-between px-2">
         <Link to="/admin/overview"><img src={asset('brand/logo-light.png')} alt="Dastoor Marketing & Builders" className="h-10" /></Link>
-        {onClose && <button onClick={onClose} className="rounded-lg p-1 text-white/70 hover:bg-white/10 lg:hidden" aria-label="Close menu"><X size={18} /></button>}
+        {onClose && <button onClick={onClose} className="rounded-lg p-1 text-white/70 hover:bg-white/10 xl:hidden" aria-label="Close menu"><X size={18} /></button>}
       </div>
       <nav className="scroll-thin -mx-1 flex-1 space-y-4 overflow-y-auto px-1">
         {NAV.map(g => {
@@ -115,8 +115,8 @@ function Sidebar({ className, onClose }: { className?: string; onClose?: () => v
 function Topbar({ onMenu }: { onMenu: () => void }) {
   const me = useMe()!
   return (
-    <header className="flex h-16 flex-none items-center gap-3 border-b border-line bg-white px-4 lg:px-6">
-      <button onClick={onMenu} className="rounded-lg p-2 text-brand-700 hover:bg-brand-50 lg:hidden" aria-label="Open menu"><Menu size={20} /></button>
+    <header className="flex h-16 flex-none items-center gap-3 border-b border-line bg-white px-4 xl:px-6">
+      <button onClick={onMenu} className="rounded-lg p-2 text-brand-700 hover:bg-brand-50 xl:hidden" aria-label="Open menu"><Menu size={20} /></button>
       <GlobalSearch />
       <div className="ml-auto flex items-center gap-1.5">
         <Notifications />
@@ -180,7 +180,7 @@ function Notifications() {
     <div ref={box} className="relative">
       <button onClick={() => setOpen(o => !o)} className="relative rounded-lg p-2 text-[#5d665f] hover:bg-brand-50" aria-label="Notifications"><Bell size={19} />{unread > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C0392B] px-1 text-[9px] font-bold text-white">{unread}</span>}</button>
       {open && (
-        <div className="animate-pop absolute right-0 top-12 z-30 w-[360px] overflow-hidden rounded-xl border border-line bg-white shadow-pop">
+        <div className="animate-pop fixed inset-x-3 top-[60px] z-30 overflow-hidden rounded-xl border border-line bg-white shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[360px]">
           <div className="flex items-center justify-between border-b border-line px-4 py-3"><b className="text-sm text-brand-700">Notifications</b>{unread > 0 && <button onClick={() => markAll(me.id)} className="text-xs font-semibold text-gold-600 hover:underline">Mark all read</button>}</div>
           <div className="scroll-thin max-h-[420px] overflow-y-auto">
             {list.length === 0 && <p className="px-4 py-8 text-center text-sm text-[#8b8f88]">You're all caught up.</p>}

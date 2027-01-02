@@ -88,7 +88,7 @@ export default function ProjectDetail() {
           </div>}
         </div>
       )}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
         <Stat label="Total spent" value={pkrShort(s.total)} sub={p.budget ? `${pct.toFixed(0)}% of ${pkrShort(p.budget)} budget` : 'No budget set'} tone={pct > 90 ? 'down' : 'neutral'} icon={<Wallet size={16} />} />
         <Stat label={done ? 'Days in total' : 'Days running'} value={s.days} sub={`Money spent on ${s.spendDays} of them`} icon={<CalendarDays size={16} />} />
         <Stat label="Average per day" value={pkrShort(s.avg)} sub={`${pkrShort(s.avgActive)} on working days`} icon={<TrendingUp size={16} />} />
@@ -123,10 +123,10 @@ export default function ProjectDetail() {
       <Card className="mt-5" pad={false}>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
           <h3 className="mr-2 text-[15px] font-bold text-brand-700">Entries</h3>
-          {entryYears.length > 0 && <Select value={period} onChange={e => { setPeriod(e.target.value); setDay('') }} className="w-auto" aria-label="Period"><option value="">All dates</option>{entryYears.map(y => <optgroup key={y} label={String(y)}><option value={String(y)}>All of {y}</option>{entryMonths(y).map(m => <option key={m} value={m}>{format(new Date(`${m}-01T00:00:00`), 'MMMM yyyy')}</option>)}</optgroup>)}</Select>}
+          {entryYears.length > 0 && <Select value={period} onChange={e => { setPeriod(e.target.value); setDay('') }} className="w-auto min-w-0 flex-1 sm:flex-none" aria-label="Period"><option value="">All dates</option>{entryYears.map(y => <optgroup key={y} label={String(y)}><option value={String(y)}>All of {y}</option>{entryMonths(y).map(m => <option key={m} value={m}>{format(new Date(`${m}-01T00:00:00`), 'MMMM yyyy')}</option>)}</optgroup>)}</Select>}
           <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-lg border border-[#DCD8CD] px-3 py-2"><Search size={15} className="text-[#999]" /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search description or vendor" className="w-full bg-transparent text-sm outline-none" /></div>
-          <Select value={cat} onChange={e => setCat(e.target.value)} className="w-auto"><option value="">All categories</option>{[...new Set([...SITE_CATEGORIES, ...rows.map(e => e.category)])].map(c => <option key={c}>{c}</option>)}</Select>
-          <Input type="date" value={day} onChange={e => setDay(e.target.value)} className="w-auto" />
+          <Select value={cat} onChange={e => setCat(e.target.value)} className="w-auto min-w-0 flex-1 sm:flex-none"><option value="">All categories</option>{[...new Set([...SITE_CATEGORIES, ...rows.map(e => e.category)])].map(c => <option key={c}>{c}</option>)}</Select>
+          <Input type="date" value={day} onChange={e => setDay(e.target.value)} className="w-auto min-w-0 flex-1 sm:flex-none" />
           {(cat || day || q || period) && <Button size="sm" variant="ghost" icon={<X size={13} />} onClick={() => { setCat(''); setDay(''); setQ(''); setPeriod('') }}>Clear</Button>}
           <span className="ml-auto text-sm text-[#666]">{filtered.length} entries · <b className="text-brand-700">{pkr(filtered.reduce((t, e) => t + e.amount, 0))}</b></span>
         </div>

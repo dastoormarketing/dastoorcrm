@@ -20,6 +20,11 @@
   .th { @apply px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-[#8b8f88] whitespace-nowrap; }
   .td { @apply px-3 py-3 border-t border-[#F0EDE6] align-middle; }
   .num { font-variant-numeric: tabular-nums; }
+  /* a grid cell may shrink below its content, so a wide table or chart scrolls inside its card and never pushes the page sideways */
+  .grid > * { min-width: 0; }
+  .td.num { white-space: nowrap; }
+  /* phones and tablets: a table keeps each row on one line and scrolls sideways inside its card */
+  @media (max-width: 1279px) { .td { white-space: nowrap; max-width: 300px; overflow: hidden; text-overflow: ellipsis; } }
 }
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
 .scroll-thin::-webkit-scrollbar-thumb { background: #d9d5ca; border-radius: 8px; }

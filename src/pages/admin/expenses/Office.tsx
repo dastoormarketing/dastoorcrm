@@ -85,7 +85,7 @@ export default function Office() {
               {years.map(y => <optgroup key={y} label={String(y)}><option value={String(y)}>All of {y}</option>{monthsOf(y).map(i => { const v = `${y}-${String(i + 1).padStart(2, '0')}`; return <option key={v} value={v}>{format(new Date(y, i, 1), 'MMMM yyyy')}</option> })}</optgroup>)}
             </Select>
             <div className="flex min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-[#DCD8CD] px-3 py-2"><Search size={15} className="text-[#999]" /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search" className="w-full bg-transparent text-sm outline-none" /></div>
-            <Select value={cat} onChange={e => setCat(e.target.value)} className="w-auto"><option value="">All categories</option>{OFFICE_CATEGORIES.map(c => <option key={c}>{c}</option>)}</Select>
+            <Select value={cat} onChange={e => setCat(e.target.value)} className="w-auto min-w-0 flex-1 sm:flex-none"><option value="">All categories</option>{OFFICE_CATEGORIES.map(c => <option key={c}>{c}</option>)}</Select>
             {(cat || q) && <Button size="sm" variant="ghost" icon={<X size={13} />} onClick={() => { setCat(''); setQ('') }}>Clear</Button>}
           </div>
           <div className="flex justify-between border-b border-line bg-[#FAF8F2] px-5 py-2 text-xs text-[#666]"><span>{periodLabel(month)} · {filtered.length} entries · average {pkrShort(sum(filtered) / Math.max(1, daysSoFar))} a day</span><b className="text-brand-700">{pkr(sum(filtered))}</b></div>

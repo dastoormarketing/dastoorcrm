@@ -54,7 +54,7 @@ function OwnerOverview() {
       {pending.length > 0 && showMoney && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-gold-200 bg-gold-50 px-4 py-3 text-sm"><Badge tone="gold">{pending.length} approval{pending.length > 1 ? 's' : ''}</Badge><span className="text-[#6d6550]">{name(pending[0].requestedBy)} asked for a discount of PKR {pending[0].discount}/sq ft.</span><Link to="/admin/payment-plans?tab=approvals" className="ml-auto font-semibold text-gold-700 hover:underline">Review →</Link></div>
       )}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 min-[1400px]:grid-cols-6">
         <Stat label="Leads this month" value={month.length} sub={`${leads.filter(l => isToday(new Date(l.createdAt))).length} new today`} tone="up" icon={<TrendingUp size={16} />} onClick={() => nav('/admin/leads?view=all')} />
         <Stat label="Unassigned" value={unassigned.length} sub={unassigned.length ? `Oldest waiting ${ago(unassigned[unassigned.length - 1].createdAt).replace(' ago', '')}` : 'All assigned'} tone={unassigned.length ? 'down' : 'up'} icon={<Inbox size={16} />} onClick={() => nav('/admin/leads')} />
         <Stat label="Visits this week" value={visitsWeek} sub="Booked in calendars" icon={<CalendarDays size={16} />} onClick={() => nav('/admin/follow-ups')} />

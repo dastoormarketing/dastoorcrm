@@ -60,8 +60,8 @@ export default function Inbox() {
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
           <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-[#DCD8CD] px-3 py-2"><Search size={15} className="text-[#999]" /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Name or phone" className="w-full bg-transparent text-sm outline-none" /></div>
           <Filter size={15} className="text-[#999]" />
-          <Select value={src} onChange={e => setSrc(e.target.value as any)} className="w-auto"><option value="">All sources</option>{(Object.keys(SOURCE_LABEL) as LeadSource[]).map(s => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}</Select>
-          <Select value={proj} onChange={e => setProj(e.target.value)} className="w-auto"><option value="">All projects</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+          <Select value={src} onChange={e => setSrc(e.target.value as any)} className="w-auto min-w-0 flex-1 sm:flex-none"><option value="">All sources</option>{(Object.keys(SOURCE_LABEL) as LeadSource[]).map(s => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}</Select>
+          <Select value={proj} onChange={e => setProj(e.target.value)} className="w-auto min-w-0 flex-1 sm:flex-none"><option value="">All projects</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
         </div>
         {list.length === 0 ? <Empty title={view === 'unassigned' ? 'Inbox zero' : 'No leads here'} sub={view === 'unassigned' ? 'Every lead has an owner. New Meta and WhatsApp leads will appear here.' : 'Try another filter.'} action={view === 'unassigned' && !LIVE ? <Button variant="outline" icon={<Zap size={15} />} onClick={simulate}>Test an incoming lead</Button> : undefined} /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">

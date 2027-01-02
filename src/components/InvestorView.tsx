@@ -4,7 +4,7 @@ import { Badge, Bar, Card, Stat, cx } from './ui'
 import { INVESTOR_SHARE, investorAccount } from '../lib/investors'
 import { byCategory } from '../lib/metrics'
 import { fmtDate, pkr, pkrShort } from '../lib/format'
-import type { ExpenseProject, Investor, MoneyEntry, ProjectExpense } from '../data/types'
+import type { ExpenseProject, Investor, InvestorMoneyKind, MoneyEntry, ProjectExpense } from '../data/types'
 
 const pct = Math.round(INVESTOR_SHARE * 100)
 
@@ -15,22 +15,28 @@ const pct = Math.round(INVESTOR_SHARE * 100)
 export default function InvestorView({ investor, projects, expenses, forInvestor, onRemoveMoney }: {
   investor: Investor; projects: ExpenseProject[]; expenses: ProjectExpense[]; forInvestor?: boolean
   /** owner only: lets a wrong entry be deleted */
-  onRemoveMoney?: (kind: 'contributions' | 'payouts', entry: MoneyEntry) => void
+  onRemoveMoney?: (kind: InvestorMoneyKind, entry: MoneyEntry) => void
 }) {
   const a = investorAccount(investor, projects, expenses)
   const [open, setOpen] = useState('')
   const your = forInvestor ? 'Your' : 'Their'
   const sold = a.projects.filter(x => x.money.sold), running = a.projects.filter(x => !x.money.sold)
   const entries = (list: MoneyEntry[]) => [...(list || [])].sort((x, y) => +new Date(y.date) - +new Date(x.date))
+  // every profit on the account: what the owner added by hand, and the share of each project recorded as sold
+  const profitRows = [
+    ...(investor.profits || []).map(m => ({ ...m, auto: false })),
+    ...sold.filter(x => x.money.investorShare > 0).map(x => ({ id: x.project.id, date: x.project.sale!.date, amount: x.money.investorShare, note: `${pct}% of the profit of ${x.project.name}`, auto: true })),
+  ].sort((x, y) => +new Date(y.date) - +new Date(x.date))
+  const lists: [string, MoneyEntry[], string, InvestorMoneyKind][] = [[forInvestor ? 'Money you gave' : 'Money given', investor.contributions, 'No money recorded yet.', 'contributions'], [forInvestor ? 'Paid back to you' : 'Paid back', investor.payouts, 'Nothing has been paid back yet.', 'payouts']]
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label={forInvestor ? 'Money you gave' : 'Money given'} value={pkrShort(a.invested)} sub={`${(investor.contributions || []).length} payment${(investor.contributions || []).length === 1 ? '' : 's'} · ${pkr(a.invested)}`} icon={<HandCoins size={16} />} />
-        <Stat label={`${your} profit so far`} value={pkrShort(a.profit)} sub={sold.length ? `${pct}% of the profit of ${sold.length} sold project${sold.length === 1 ? '' : 's'}` : 'No project sold yet'} tone={a.profit > 0 ? 'up' : a.profit < 0 ? 'down' : 'neutral'} icon={<TrendingUp size={16} />} />
+        <Stat label={`${your} profit so far`} value={pkrShort(a.profit)} sub={profitRows.length ? `${profitRows.length} profit entr${profitRows.length === 1 ? 'y' : 'ies'} · ${pkr(a.profit)}` : 'No profit added yet'} tone={a.profit > 0 ? 'up' : a.profit < 0 ? 'down' : 'neutral'} icon={<TrendingUp size={16} />} />
         <Stat label={forInvestor ? 'Paid back to you' : 'Paid back'} value={pkrShort(a.paidOut)} sub={`${(investor.payouts || []).length} payment${(investor.payouts || []).length === 1 ? '' : 's'}`} icon={<Wallet size={16} />} />
         <Stat label="Investment left" value={pkrShort(a.balance)} sub={`${pkrShort(a.inProjects)} in running projects · ${pkrShort(a.free)} not in use`} tone={a.balance < 0 ? 'down' : 'neutral'} icon={<PiggyBank size={16} />} />
       </div>
-      <p className="rounded-lg bg-cream px-4 py-3 text-xs text-[#6d6550]">Investment left = money given + profit share − money paid back. When a project is sold, the profit (sale price − everything spent on it) is split {pct}% to {forInvestor ? 'you' : 'the investor'} and {100 - pct}% to Dastoor. If a project sells for less than it cost, Dastoor carries the whole loss: {forInvestor ? 'your' : 'the investor\'s'} money is not reduced.</p>
+      <p className="rounded-lg bg-cream px-4 py-3 text-xs text-[#6d6550]">Investment left = money given + profit − money paid back. Profit is added to the account by Dastoor after a deal, and is always shown as profit. When a project is recorded as sold, the profit (sale price − everything spent on it) is split {pct}% to {forInvestor ? 'you' : 'the investor'} and {100 - pct}% to Dastoor. If a project sells for less than it cost, Dastoor carries the whole loss: {forInvestor ? 'your' : 'the investor\'s'} money is not reduced.</p>
 
       <Card title={`Projects built with ${forInvestor ? 'your' : 'this'} money`} action={`${running.length} running · ${sold.length} sold`} pad={false}>
         {!a.projects.length && <p className="px-5 pb-6 text-sm text-[#8b8f88]">No project is linked to this account yet.</p>}
@@ -60,7 +66,7 @@ export default function InvestorView({ investor, projects, expenses, forInvestor
                       <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
                         <div><p className="label">Where the money went</p><div className="space-y-2">{cats.map(c => <div key={c.category} className="text-sm"><div className="mb-1 flex justify-between"><span>{c.category}</span><span className="num"><b>{pkrShort(c.total)}</b> <span className="text-xs text-[#999]">{(c.total / m.cost * 100).toFixed(0)}%</span></span></div><Bar value={c.total} max={cats[0].total} color={p.color || '#3F6B4A'} h={6} /></div>)}</div></div>
                         <div><p className="label">Latest spending</p>
-                          <div className="scroll-thin max-h-72 overflow-y-auto rounded-lg border border-line bg-white"><table className="w-full text-[13px]"><tbody>{rows.slice(0, 150).map(e => <tr key={e.id} className="border-b border-[#F2EFE8] last:border-0"><td className="whitespace-nowrap px-3 py-1.5 text-[#888]">{fmtDate(e.date)}</td><td className="px-3 py-1.5">{e.description || e.category}<span className="block text-[11px] text-[#999]">{e.category}</span></td><td className="num whitespace-nowrap px-3 py-1.5 text-right font-semibold">{pkr(e.amount)}</td></tr>)}</tbody></table></div>
+                          <div className="scroll-thin max-h-72 overflow-auto rounded-lg border border-line bg-white"><table className="w-full text-[13px]"><tbody>{rows.slice(0, 150).map(e => <tr key={e.id} className="border-b border-[#F2EFE8] last:border-0"><td className="whitespace-nowrap px-3 py-1.5 text-[#888]">{fmtDate(e.date)}</td><td className="px-3 py-1.5">{e.description || e.category}<span className="block text-[11px] text-[#999]">{e.category}</span></td><td className="num whitespace-nowrap px-3 py-1.5 text-right font-semibold">{pkr(e.amount)}</td></tr>)}</tbody></table></div>
                           {rows.length > 150 && <p className="mt-1 text-[11px] text-[#999]">Showing the latest 150 of {rows.length} entries.</p>}
                         </div>
                       </div>
@@ -73,12 +79,15 @@ export default function InvestorView({ investor, projects, expenses, forInvestor
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        {([['Money given', investor.contributions, 'No money recorded yet.', 'contributions'], ['Paid back', investor.payouts, 'Nothing has been paid back yet.', 'payouts']] as [string, MoneyEntry[], string, 'contributions' | 'payouts'][]).map(([title, list, none, kind]) => (
+      <div className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+        {lists.map(([title, list, none, kind]) => (
           <Card key={title} title={title} action={pkr((list || []).reduce((t, m) => t + m.amount, 0))} pad={false}>
-            {(list || []).length ? <table className="w-full text-sm"><tbody>{entries(list).map(m => <tr key={m.id} className="border-t border-line"><td className="td pl-5 text-[#666]">{fmtDate(m.date)}</td><td className="td">{m.note || ''}</td><td className={cx('td num text-right font-semibold', !onRemoveMoney && 'pr-5')}>{pkr(m.amount)}</td>{onRemoveMoney && <td className="td w-10 pr-4 text-right"><button onClick={() => onRemoveMoney(kind, m)} className="rounded p-1.5 text-[#999] hover:bg-[#FDF3F1] hover:text-[#B23B2E]" aria-label="Delete entry"><Trash2 size={14} /></button></td>}</tr>)}</tbody></table> : <p className="px-5 pb-5 text-sm text-[#8b8f88]">{none}</p>}
+            {(list || []).length ? <div className="overflow-x-auto"><table className="w-full text-sm"><tbody>{entries(list).map(m => <tr key={m.id} className="border-t border-line"><td className="td pl-5 text-[#666]">{fmtDate(m.date)}</td><td className="td whitespace-normal">{m.note || ''}</td><td className={cx('td num text-right font-semibold', !onRemoveMoney && 'pr-5')}>{pkr(m.amount)}</td>{onRemoveMoney && <td className="td w-10 pr-4 text-right"><button onClick={() => onRemoveMoney(kind, m)} className="rounded p-1.5 text-[#999] hover:bg-[#FDF3F1] hover:text-[#B23B2E]" aria-label="Delete entry"><Trash2 size={14} /></button></td>}</tr>)}</tbody></table></div> : <p className="px-5 pb-5 text-sm text-[#8b8f88]">{none}</p>}
           </Card>
         ))}
+        <Card title={forInvestor ? 'Your profit' : 'Profit'} action={pkr(a.profit)} pad={false} className="lg:col-span-2 2xl:col-span-1">
+          {profitRows.length ? <div className="overflow-x-auto"><table className="w-full text-sm"><tbody>{profitRows.map(m => <tr key={m.id} className="border-t border-line"><td className="td pl-5 text-[#666]">{fmtDate(m.date)}</td><td className="td whitespace-normal"><Badge tone="green" className="mr-2">Profit</Badge>{m.note || ''}{m.auto && <span className="block text-[11px] text-[#999]">From the sale of the project</span>}</td><td className={cx('td num text-right font-semibold text-[#1F8A4C]', !onRemoveMoney && 'pr-5')}>{pkr(m.amount)}</td>{onRemoveMoney && <td className="td w-10 pr-4 text-right">{!m.auto && <button onClick={() => onRemoveMoney('profits', m)} className="rounded p-1.5 text-[#999] hover:bg-[#FDF3F1] hover:text-[#B23B2E]" aria-label="Delete entry"><Trash2 size={14} /></button>}</td>}</tr>)}</tbody></table></div> : <p className="px-5 pb-5 text-sm text-[#8b8f88]">No profit has been added yet.</p>}
+        </Card>
       </div>
     </div>
   )

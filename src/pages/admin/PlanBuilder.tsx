@@ -219,7 +219,7 @@ export default function PlanBuilder() {
           {started && r.schedule.length > 0 && <Card title="Schedule preview" action={`${r.schedule.length} instalments`}>
             <div className="max-h-56 overflow-y-auto scroll-thin text-[13px]">{r.schedule.map(s => <div key={s.no} className="flex justify-between border-b border-[#F2EFE8] py-1.5"><span className="text-[#888]">{String(s.no).padStart(2, '0')} · {format(new Date(s.due), 'd MMM yyyy')}</span><span className="num font-semibold">{n0(s.amount)}</span></div>)}</div>
           </Card>}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="gold" size="lg" className="flex-1" disabled={!ready || busy} onClick={() => save(false)} icon={<FileText size={17} />}>{needsApproval ? 'Send for approval' : busy ? 'Building PDF…' : 'Generate PDF'}</Button>
             <Button variant="outline" size="lg" disabled={!ready || !leadId || busy || needsApproval} onClick={() => save(true)} icon={<MessageCircle size={17} />} title={!leadId ? 'Pick a CRM lead first' : ''}>WhatsApp</Button>
           </div>

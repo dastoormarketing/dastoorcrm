@@ -71,7 +71,7 @@ export default function InvestorPortal() {
       <main className="mx-auto max-w-[1200px] p-5 lg:p-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div><p className="text-xs font-bold uppercase tracking-[.16em] text-gold-700">Investor account</p><h1 className="text-2xl font-extrabold text-brand-700">{investor.name}</h1>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-[#6d746e]"><Eye size={14} /> You can see everything about your investment here. Only Dastoor can change the figures.</p></div>
+            <p className="mt-1 flex items-start gap-1.5 text-sm text-[#6d746e]"><Eye size={14} className="mt-[3px] flex-none" /> You can see everything about your investment here. Only Dastoor can change the figures.</p></div>
           <div className="flex items-center gap-3 text-xs text-[#8b8f88]">Updated {fmtDateTime(at)}<Button size="sm" variant="outline" icon={<RefreshCw size={13} className={loading ? 'animate-spin' : ''} />} disabled={loading} onClick={() => refresh()}>Refresh</Button></div>
         </div>
         <InvestorView investor={investor} projects={projects} expenses={expenses} forInvestor />

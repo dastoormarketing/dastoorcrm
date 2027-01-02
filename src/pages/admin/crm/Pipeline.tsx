@@ -35,7 +35,7 @@ export default function Pipeline() {
   useEffect(() => { const id = params.get('book'); if (!id) return; const l = leads.find(x => x.id === id); if (l) move(l, 'booked'); setParams({}, { replace: true }) }, [params]) // eslint-disable-line
   const projUnits = bookFor ? units.filter(u => u.projectId === bookFor.projectId && u.status !== 'sold' && u.status !== 'booked').slice(0, 400) : []
   return (
-    <div className="flex h-[calc(100vh-64px)] flex-col p-5 lg:p-8">
+    <div className="flex h-[calc(100dvh-64px)] flex-col p-5 lg:p-8">
       <PageHeader title={isAgent ? 'My pipeline' : 'Pipeline'} sub="Drag a card to move a client to the next stage" actions={!isAgent && <Select value={agent} onChange={e => setAgent(e.target.value)} className="w-auto"><option value="">Whole team</option>{users.filter(u => u.role === 'agent').map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>} />
       {s && <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4"><Stat label="Follow-ups overdue" value={s.overdue} tone={s.overdue ? 'down' : 'up'} sub={s.overdue ? 'Call these first' : 'All on time'} /><Stat label="Avg first response" value={`${s.avgResponse} min`} sub="Target 15 min" tone={s.avgResponse <= 15 ? 'up' : 'down'} /><Stat label="Site visits" value={s.visits} sub="Reached the visit stage" /><Stat label="Booked" value={s.booked} sub={pkrShort(s.bookedValue)} tone="up" /></div>}
       <div className="scroll-thin -mx-1 flex flex-1 gap-3 overflow-x-auto px-1 pb-2">

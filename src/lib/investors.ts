@@ -30,7 +30,9 @@ export type InvestorAccount = {
   invested: number        // everything the investor gave
   paidOut: number         // everything paid back to them
   inProjects: number      // spent so far on their projects that are not sold yet
-  profit: number          // their share of the profit of sold projects
+  projectProfit: number   // their share of the profit of projects recorded as sold
+  addedProfit: number     // profit the owner added by hand (plot deals and the like)
+  profit: number          // both together
   balance: number         // what Dastoor holds for them: invested + profit − paid out
   free: number            // the part of the balance that is not tied up in running projects
   projects: { project: ExpenseProject; money: ProjectMoney }[]
@@ -40,9 +42,10 @@ export function investorAccount(inv: Investor, projects: ExpenseProject[], expen
   const mine = projects.filter(p => p.investorId === inv.id).map(project => ({ project, money: projectMoney(project, expenses) }))
   const invested = sum(inv.contributions || []), paidOut = sum(inv.payouts || [])
   const inProjects = mine.filter(x => !x.money.sold).reduce((t, x) => t + x.money.cost, 0)
-  const profit = mine.reduce((t, x) => t + x.money.investorShare, 0)
+  const projectProfit = mine.reduce((t, x) => t + x.money.investorShare, 0), addedProfit = sum(inv.profits || [])
+  const profit = projectProfit + addedProfit
   const balance = invested + profit - paidOut
-  return { invested, paidOut, inProjects, profit, balance, free: balance - inProjects, projects: mine }
+  return { invested, paidOut, inProjects, projectProfit, addedProfit, profit, balance, free: balance - inProjects, projects: mine }
 }
 
 /** A password that is easy to read out and type: no look-alike characters. */

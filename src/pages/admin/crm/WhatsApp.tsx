@@ -50,7 +50,7 @@ export default function WhatsApp() {
   const leadPlans = plans.filter(p => p.leadId === sel && p.status === 'issued')
   const plotHits = plotQ.trim() ? units.filter(u => onBuiltinPlan(u) && u.number === `Plot ${plotQ.trim().toUpperCase()}`).slice(0, 8) : []
   return (
-    <div className="flex h-[calc(100vh-64px)]">
+    <div className="flex h-[calc(100dvh-64px)]">
       <aside className={cx('w-full flex-none flex-col border-r border-line bg-white md:flex md:w-[320px]', sel ? 'hidden' : 'flex')}>
         <div className="border-b border-line p-3">
           <div className="mb-2 flex items-center justify-between px-1"><h1 className="text-lg font-extrabold text-brand-700">WhatsApp</h1><span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#1B7A3E]" title={LIVE ? "Send opens WhatsApp with the message ready; the message is saved on the lead" : ""}><i className="h-2 w-2 rounded-full bg-[#2E9A57]" />{LIVE ? "Sends through your WhatsApp" : "Business number connected (demo)"}</span></div>

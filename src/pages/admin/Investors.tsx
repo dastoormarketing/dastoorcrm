@@ -1,18 +1,16 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { format } from 'date-fns'
 import { Building2, HandCoins, PiggyBank, Plus, TrendingUp, Users } from 'lucide-react'
-import { Avatar, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Stat, Textarea } from '../../components/ui'
+import { Avatar, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Stat, Textarea } from '../../components/ui'
 import CredentialsModal, { type Creds } from '../../components/Credentials'
 import { useMe, useStore } from '../../store/useStore'
 import { INVESTOR_SHARE, investorAccount, makePassword, projectMoney } from '../../lib/investors'
-import { fmtDate, normalizePhone, pkr, pkrShort, prettyPhone, uid } from '../../lib/format'
+import { fmtDate, normalizePhone, pkr, pkrShort, prettyPhone } from '../../lib/format'
 import { LIVE, callApi } from '../../lib/supabase'
 import { asRemote } from '../../lib/sync'
-import type { Investor } from '../../data/types'
+import { INVESTOR_PURPOSES, type Investor } from '../../data/types'
 
-const money = (v: string) => { const d = v.replace(/\D/g, ''); return d ? Number(d).toLocaleString('en-PK') : '' }
-const blank = () => ({ name: '', phone: '', email: '', address: '', notes: '', amount: '', date: format(new Date(), 'yyyy-MM-dd') })
+const blank = () => ({ name: '', phone: '', email: '', address: '', purpose: INVESTOR_PURPOSES[0] as string, otherPurpose: '', notes: '' })
 
 /** Investors: who gave how much, what their projects cost, and how sold projects were shared. Owner only. */
 export default function Investors() {
@@ -27,18 +25,17 @@ export default function Investors() {
   const pct = Math.round(INVESTOR_SHARE * 100)
 
   const create = async () => {
-    const name = f.name.trim(), email = f.email.trim().toLowerCase(), amount = +f.amount.replace(/\D/g, '') || 0
+    const name = f.name.trim(), email = f.email.trim().toLowerCase(), purpose = (f.purpose === 'Other' ? f.otherPurpose : f.purpose).trim()
     if (name.length < 2) return setErr('Enter the investor\'s name.')
     if (email && !/^\S+@\S+\.\S+$/.test(email)) return setErr('That email address does not look right. Leave it empty if they have none.')
     if (email && investors.some(i => i.loginEmail.toLowerCase() === email)) return setErr('Another investor already uses this email.')
     setErr(''); setBusy(true)
     const password = makePassword()
-    const contributions = amount > 0 ? [{ date: new Date(`${f.date}T12:00:00`).toISOString(), amount, note: 'First investment' }] : []
-    const profile = { name, phone: f.phone.trim() ? normalizePhone(f.phone) : '', email, address: f.address.trim(), notes: f.notes.trim() }
+    const profile = { name, phone: f.phone.trim() ? normalizePhone(f.phone) : '', email, address: f.address.trim(), purpose, notes: f.notes.trim() }
     try {
       let inv: Investor
       if (LIVE) {
-        const out = await callApi<{ investor: Investor }>('investors', { action: 'create', password, investor: { ...profile, contributions } })
+        const out = await callApi<{ investor: Investor }>('investors', { action: 'create', password, investor: profile })
         inv = out.investor
         asRemote(() => useStore.setState(s => ({ investors: s.investors.some(i => i.id === inv.id) ? s.investors : [...s.investors, inv] })))
         useStore.getState().log({ userId: me.id, type: 'user', text: `Created an investor profile for ${name}`, target: 'Investors' })
@@ -47,7 +44,7 @@ export default function Investors() {
         const first = name.toLowerCase().replace(/[^a-z0-9 ]+/g, '').trim().split(/\s+/)[0]?.slice(0, 24) || 'investor'
         let made = `${first}@investor.dastoor.pk`
         for (let n = 2; investors.some(i => i.loginEmail.toLowerCase() === made); n++) made = `${first}${n}@investor.dastoor.pk`
-        inv = addInvestor({ ...profile, loginEmail: email || made, password, contributions: contributions.map(c => ({ ...c, id: uid('m') })), payouts: [] }, me.id)
+        inv = addInvestor({ ...profile, loginEmail: email || made, password, contributions: [], payouts: [], profits: [] }, me.id)
       }
       setAdd(false); setF(blank()); setCreds({ id: inv.id, name: inv.name, loginEmail: inv.loginEmail, password, fresh: true })
     } catch (e: any) { setErr(e?.message || 'Could not create the profile.') } finally { setBusy(false) }
@@ -55,7 +52,7 @@ export default function Investors() {
 
   return (
     <div className="mx-auto max-w-[1400px] p-5 lg:p-8">
-      <PageHeader title="Investors" sub="People who give money for construction projects. Each has a login to see their own account, and sold projects are shared with them automatically."
+      <PageHeader title="Investors" sub="People who give money for construction or for buying and selling plots. Make the profile first, then add the money they give, what you pay back and their profit."
         actions={<Button variant="gold" icon={<Plus size={16} />} onClick={() => { setF(blank()); setErr(''); setAdd(true) }}>New investor</Button>} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Investors" value={investors.length} sub={`${investors.filter(i => i.active).length} with an active login`} icon={<Users size={16} />} />
@@ -64,16 +61,16 @@ export default function Investors() {
         <Stat label="Dastoor income from sold projects" value={pkrShort(income)} sub={`${sold.length} project${sold.length === 1 ? '' : 's'} sold`} tone={income > 0 ? 'up' : income < 0 ? 'down' : 'neutral'} icon={<TrendingUp size={16} />} />
       </div>
 
-      {!investors.length ? <Card className="mt-5"><Empty icon={<Users size={22} />} title="No investors yet" sub="Create a profile with the investor's name and the money they gave. A login is made for them at once, and you get the email and password to hand over." action={<Button variant="gold" onClick={() => { setF(blank()); setErr(''); setAdd(true) }}>New investor</Button>} /></Card> : (
+      {!investors.length ? <Card className="mt-5"><Empty icon={<Users size={22} />} title="No investors yet" sub="Create a profile with the investor's name, number, address and what the money is for. Then open the profile to add each payment they give you, with its date." action={<Button variant="gold" onClick={() => { setF(blank()); setErr(''); setAdd(true) }}>New investor</Button>} /></Card> : (
         <div className="mt-5 grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
           {accounts.map(({ inv, a }) => (
             <Link key={inv.id} to={`/admin/investors/${inv.id}`} className="card group block p-5 transition hover:-translate-y-0.5 hover:shadow-pop">
-              <div className="flex items-start gap-3"><Avatar name={inv.name} size={40} color="#9A7A2C" /><div className="min-w-0 flex-1"><h3 className="truncate text-lg font-extrabold text-brand-700 group-hover:underline">{inv.name}</h3><p className="truncate text-xs text-[#888]">{inv.phone ? prettyPhone(inv.phone) : inv.loginEmail}</p></div>{!inv.active && <Badge tone="red">Login off</Badge>}</div>
+              <div className="flex items-start gap-3"><Avatar name={inv.name} size={40} color="#9A7A2C" /><div className="min-w-0 flex-1"><h3 className="truncate text-lg font-extrabold text-brand-700 group-hover:underline">{inv.name}</h3><p className="truncate text-xs text-[#888]">{inv.phone ? prettyPhone(inv.phone) : inv.loginEmail}{inv.purpose ? ` · ${inv.purpose}` : ''}</p></div>{!inv.active && <Badge tone="red">Login off</Badge>}</div>
               <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                 <div><p className="text-[11px] text-[#888]">Money given</p><p className="num font-extrabold text-brand-700">{pkrShort(a.invested)}</p></div>
                 <div><p className="text-[11px] text-[#888]">Investment left</p><p className="num font-extrabold text-brand-700">{pkrShort(a.balance)}</p></div>
                 <div><p className="text-[11px] text-[#888]">In running projects</p><p className="num font-semibold">{pkrShort(a.inProjects)}</p></div>
-                <div><p className="text-[11px] text-[#888]">Profit share so far</p><p className={`num font-semibold ${a.profit < 0 ? 'text-[#B23B2E]' : a.profit > 0 ? 'text-[#1F8A4C]' : ''}`}>{pkrShort(a.profit)}</p></div>
+                <div><p className="text-[11px] text-[#888]">Profit so far</p><p className={`num font-semibold ${a.profit < 0 ? 'text-[#B23B2E]' : a.profit > 0 ? 'text-[#1F8A4C]' : ''}`}>{pkrShort(a.profit)}</p></div>
               </div>
               <p className="mt-4 flex items-center gap-1.5 border-t border-line pt-3 text-xs text-[#888]"><Building2 size={13} />{a.projects.length ? `${a.projects.length} project${a.projects.length === 1 ? '' : 's'}: ${a.projects.map(x => x.project.name).join(', ')}` : 'No project linked yet'}</p>
             </Link>
@@ -110,12 +107,12 @@ export default function Investors() {
           </div>
           <Field label="Address"><Input value={f.address} onChange={e => setF({ ...f, address: e.target.value })} /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Money given (PKR)" hint="More payments can be added later."><Input value={f.amount} onChange={e => setF({ ...f, amount: money(e.target.value) })} inputMode="numeric" placeholder="e.g. 30,000,000" /></Field>
-            <Field label="Received on"><Input type="date" value={f.date} max={format(new Date(), 'yyyy-MM-dd')} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
+            <Field label="What is the money for?"><Select value={f.purpose} onChange={e => setF({ ...f, purpose: e.target.value })}>{INVESTOR_PURPOSES.map(p => <option key={p}>{p}</option>)}<option>Other</option></Select></Field>
+            {f.purpose === 'Other' && <Field label="Write the purpose"><Input value={f.otherPurpose} onChange={e => setF({ ...f, otherPurpose: e.target.value })} placeholder="e.g. Shop purchase" /></Field>}
           </div>
           <Field label="Notes (only you see these)"><Textarea value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} placeholder="Anything about the agreement, CNIC, bank details…" /></Field>
           {err && <p className="text-sm font-medium text-[#A2271B]">{err}</p>}
-          <p className="rounded-lg bg-cream px-3 py-2 text-xs text-[#6d6550]">A login is created straight away. On the next screen you get the login email and a password to give to the investor. They can only look at their own account.</p>
+          <p className="rounded-lg bg-cream px-3 py-2 text-xs text-[#6d6550]">This makes the profile only. After it is created you add the money they give you, each payment with its own date, then what you pay back and their profit. A login is also created: on the next screen you get the login email and a password to give to the investor.</p>
         </div>
       </Modal>
       <CredentialsModal creds={creds} onClose={() => { const id = creds!.id; setCreds(null); nav(`/admin/investors/${id}`) }} />

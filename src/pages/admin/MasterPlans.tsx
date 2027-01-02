@@ -91,7 +91,7 @@ function BuiltinPlan({ project, picker }: { project: SalesProject; picker: React
   const counts = useMemo(() => { const c: Record<string, number> = {}; for (const p of plots) c[p.status] = (c[p.status] || 0) + 1; return c }, [plots])
 
   return (
-    <div className="flex h-[calc(100vh-64px)] flex-col lg:flex-row">
+    <div className="flex h-[calc(100dvh-64px)] flex-col lg:flex-row">
       {/* side panel */}
       <aside className="scroll-thin flex max-h-[45vh] w-full flex-none flex-col overflow-y-auto border-b border-line bg-white lg:max-h-none lg:w-[340px] lg:border-b-0 lg:border-r">
         <div className="border-b border-line p-4">
@@ -226,7 +226,7 @@ function ProjectPlan({ project, picker }: { project: SalesProject; picker: React
   const uploadBtn = canEdit && <Button size="sm" variant={sheets.length ? 'outline' : 'gold'} icon={<FileUp size={14} />} disabled={!!busy} onClick={() => fileIn.current?.click()}>{busy || (sheets.length ? 'Upload another plan' : 'Upload map or floor plan')}</Button>
 
   return (
-    <div className="flex h-[calc(100vh-64px)] flex-col lg:flex-row">
+    <div className="flex h-[calc(100dvh-64px)] flex-col lg:flex-row">
       <input ref={fileIn} type="file" accept="application/pdf,.pdf,image/*" className="hidden" onChange={e => upload(e.target.files?.[0])} />
       <aside className="scroll-thin flex max-h-[45vh] w-full flex-none flex-col overflow-y-auto border-b border-line bg-white lg:max-h-none lg:w-[340px] lg:border-b-0 lg:border-r">
         <div className="border-b border-line p-4">

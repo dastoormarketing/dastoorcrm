@@ -62,7 +62,7 @@ export default function BillBuilder() {
     <div className="mx-auto max-w-[1300px] p-5 lg:p-8">
       <Link to="/admin/bills" className="mb-3 inline-flex items-center gap-1.5 text-sm text-[#7b827c] hover:text-brand-700"><ArrowLeft size={15} /> Bills</Link>
       <PageHeader title={editing ? `Edit ${editing.ref}` : 'New bill'} sub="Type the lines. The totals, the balance and the amount in words are worked out for you." />
-      <div className="grid gap-5 lg:grid-cols-[1.35fr_.85fr]">
+      <div className="grid gap-5 xl:grid-cols-[1.35fr_.85fr]">
         <div className="space-y-5">
           <Card title="1 · What kind of document">
             <Tabs value={kind} onChange={setKind} tabs={BILL_KINDS.map(k => ({ id: k, label: k }))} />
@@ -84,12 +84,12 @@ export default function BillBuilder() {
           </Card>
 
           <Card title="3 · Lines">
-            <div className="hidden grid-cols-[1fr_80px_130px_120px_36px] gap-2 px-0.5 pb-1 text-[11px] font-bold uppercase tracking-wide text-[#8b8f88] sm:grid"><span>Description</span><span className="text-right">Qty</span><span className="text-right">Rate (PKR)</span><span className="text-right">Amount</span><span /></div>
+            <div className="hidden grid-cols-[minmax(0,1fr)_68px_112px_104px_36px] gap-2 px-0.5 pb-1 text-[11px] font-bold uppercase tracking-wide text-[#8b8f88] sm:grid"><span>Description</span><span className="text-right">Qty</span><span className="text-right">Rate (PKR)</span><span className="text-right">Amount</span><span /></div>
             <div className="space-y-2">
               {items.map(i => (
-                <div key={i.id} className="grid grid-cols-[1fr_36px] gap-2 sm:grid-cols-[1fr_80px_130px_120px_36px] sm:items-center">
-                  <Input value={i.description} onChange={e => upd(i.id, { description: e.target.value })} placeholder="What this line is for" className="col-span-2 sm:col-span-1" />
-                  <Input type="number" value={i.qty || ''} onChange={e => upd(i.id, { qty: Math.max(0, +e.target.value) })} className="text-right" aria-label="Quantity" />
+                <div key={i.id} className="grid grid-cols-[84px_minmax(0,1fr)_36px] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_68px_112px_104px_36px]">
+                  <Input value={i.description} onChange={e => upd(i.id, { description: e.target.value })} placeholder="What this line is for" className="col-span-3 sm:col-span-1" />
+                  <Input type="number" value={i.qty || ''} onChange={e => upd(i.id, { qty: Math.max(0, +e.target.value) })} className="text-right" placeholder="Qty" aria-label="Quantity" />
                   <Input type="number" value={i.rate || ''} onChange={e => upd(i.id, { rate: Math.max(0, +e.target.value) })} className="text-right" placeholder="0" aria-label="Rate" />
                   <span className="num hidden text-right text-sm font-semibold sm:block">{n0((+i.qty || 0) * (+i.rate || 0))}</span>
                   <button onClick={() => setItems(items.length > 1 ? items.filter(x => x.id !== i.id) : [line()])} className="rounded-lg p-2 text-[#999] hover:bg-[#FDF3F1] hover:text-[#B23B2E]" aria-label="Remove line"><Trash2 size={15} /></button>
@@ -108,7 +108,7 @@ export default function BillBuilder() {
           </Card>
         </div>
 
-        <div className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+        <div className="space-y-4 xl:sticky xl:top-4 xl:self-start">
           <div className="rounded-xl bg-gradient-to-br from-brand-700 to-brand-600 p-5 text-[#e6ede7] shadow-card">
             <div className="mb-3 flex items-center justify-between"><h3 className="font-bold text-white">{kind}</h3><span className="text-xs text-[#a9c0ae]">PKR</span></div>
             {used.length === 0 ? <p className="py-6 text-center text-sm text-[#a9c0ae]">Add a line and the totals appear here.</p> : <>
@@ -120,7 +120,7 @@ export default function BillBuilder() {
             </>}
           </div>
           <div className={cx('flex gap-2.5 rounded-xl border px-4 py-3 text-[13px]', !problem ? 'border-[#cfe5d4] bg-[#EEF6EF] text-[#1F6B37]' : 'border-[#F0CFC9] bg-[#FDF3F1] text-[#A2271B]')}>{!problem ? <CheckCircle2 size={17} className="mt-0.5 flex-none" /> : <AlertTriangle size={17} className="mt-0.5 flex-none" />}<div><b>{!problem ? 'Ready' : 'Not ready yet'}</b><p className="opacity-90">{problem || `${used.length} line${used.length > 1 ? 's' : ''} add up to PKR ${n0(t.total)}.`}</p></div></div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 [&>button]:flex-1">
             <Button variant="gold" size="lg" className="flex-1" disabled={!!problem || busy} onClick={() => save(true)} icon={<FileText size={17} />}>{busy ? 'Building PDF…' : 'Save and download PDF'}</Button>
             <Button variant="outline" size="lg" disabled={!!problem || busy} onClick={() => save(false)} icon={<Save size={17} />}>Save</Button>
           </div>

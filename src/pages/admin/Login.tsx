@@ -71,9 +71,9 @@ export default function Login() {
                 <label className="block"><span className="label">Password</span>
                   <div className="relative"><input className="input py-2.5 pr-10" type={show ? 'text' : 'password'} value={pw} onChange={e => setPw(e.target.value)} placeholder="••••••••" autoComplete="current-password" /><button type="button" onClick={() => setShow(s => !s)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8b8f88]" aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
                 </label>
-                <div className="flex items-center justify-between text-[13px]">
+                <div className="flex items-center justify-between gap-3 text-[13px]">
                   <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="h-4 w-4 accent-[#1E3A24]" />Remember this device for 30 days</label>
-                  <button type="button" onClick={() => setForgot(true)} className="font-semibold text-gold-600 hover:underline">Forgot password?</button>
+                  <button type="button" onClick={() => setForgot(true)} className="flex-none whitespace-nowrap font-semibold text-gold-600 hover:underline">Forgot password?</button>
                 </div>
                 {err && <p className="rounded-lg bg-[#FDF3F1] px-3 py-2 text-sm font-medium text-[#A2271B]">{err}</p>}
                 <Button size="lg" className="w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>

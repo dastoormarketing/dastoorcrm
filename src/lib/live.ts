@@ -41,7 +41,7 @@ export async function loadInvestorPortal(): Promise<boolean> {
   const sort = (f: string) => (a: any, b: any) => +new Date(b[f] || 0) - +new Date(a[f] || 0)
   asRemote(() => useStore.setState({
     ...emptyData(), sessionUserId: null, investorSessionId: data.investor.id,
-    investors: [{ contributions: [], payouts: [], ...data.investor }], expenseProjects: data.projects || [], projectExpenses: (data.expenses || []).sort(sort('date')),
+    investors: [{ contributions: [], payouts: [], profits: [], ...data.investor }], expenseProjects: data.projects || [], projectExpenses: (data.expenses || []).sort(sort('date')),
   }))
   return true
 }

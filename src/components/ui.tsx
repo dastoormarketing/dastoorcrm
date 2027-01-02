@@ -117,7 +117,7 @@ export function Modal({ open, onClose, title, children, footer, width = 520 }: {
   if (!open) return null
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#122016]/50 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
-      <div className="animate-pop flex max-h-[92vh] w-full flex-col rounded-2xl bg-white shadow-pop" style={{ maxWidth: width }} onMouseDown={e => e.stopPropagation()} role="dialog" aria-modal="true">
+      <div className="animate-pop flex max-h-[92dvh] w-full flex-col rounded-2xl bg-white shadow-pop" style={{ maxWidth: width }} onMouseDown={e => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="flex items-center justify-between border-b border-line px-6 py-4"><h2 className="text-lg font-extrabold text-brand-700">{title}</h2><button onClick={onClose} className="rounded-lg p-1.5 text-[#8b8f88] hover:bg-[#F2EFE6]" aria-label="Close"><X size={18} /></button></div>
         <div className="scroll-thin overflow-y-auto px-6 py-5">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-line bg-[#FAF9F6] px-6 py-3.5 rounded-b-2xl">{footer}</div>}

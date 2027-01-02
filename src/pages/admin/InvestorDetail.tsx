@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { format } from 'date-fns'
-import { ArrowLeft, Copy, HandCoins, KeyRound, Link2, Pencil, Trash2, UserCheck, UserX, Wallet, X } from 'lucide-react'
+import { ArrowLeft, Copy, HandCoins, KeyRound, Link2, Pencil, Trash2, TrendingUp, UserCheck, UserX, Wallet, X } from 'lucide-react'
 import { Badge, Button, Card, Confirm, Field, Input, Modal, PageHeader, Select, Textarea } from '../../components/ui'
 import InvestorView from '../../components/InvestorView'
 import CredentialsModal, { type Creds } from '../../components/Credentials'
@@ -10,7 +10,7 @@ import { investorAccount, makePassword } from '../../lib/investors'
 import { fmtDate, normalizePhone, pkr, prettyPhone } from '../../lib/format'
 import { LIVE, callApi } from '../../lib/supabase'
 import { asRemote } from '../../lib/sync'
-import type { MoneyEntry } from '../../data/types'
+import { INVESTOR_PURPOSES, type InvestorMoneyKind, type MoneyEntry } from '../../data/types'
 
 const money = (v: string) => { const d = v.replace(/\D/g, ''); return d ? Number(d).toLocaleString('en-PK') : '' }
 
@@ -21,11 +21,11 @@ export default function InvestorDetail() {
   const nav = useNavigate()
   const { investors, expenseProjects, projectExpenses, updateInvestor, deleteInvestor, addInvestorMoney, removeInvestorMoney, updateExpenseProject, toast } = useStore()
   const inv = investors.find(i => i.id === id)
-  const [edit, setEdit] = useState(false); const [pf, setPf] = useState({ name: '', phone: '', email: '', address: '', notes: '' })
-  const [entry, setEntry] = useState<null | 'contributions' | 'payouts'>(null); const [ef, setEf] = useState({ amount: '', date: '', note: '' })
+  const [edit, setEdit] = useState(false); const [pf, setPf] = useState({ name: '', phone: '', email: '', address: '', purpose: '', notes: '' })
+  const [entry, setEntry] = useState<null | InvestorMoneyKind>(null); const [ef, setEf] = useState({ amount: '', date: '', note: '' })
   const [creds, setCreds] = useState<Creds | null>(null)
   const [confirm, setConfirm] = useState<null | 'password' | 'toggle' | 'delete'>(null)
-  const [delMoney, setDelMoney] = useState<null | { kind: 'contributions' | 'payouts'; entry: MoneyEntry }>(null)
+  const [delMoney, setDelMoney] = useState<null | { kind: InvestorMoneyKind; entry: MoneyEntry }>(null)
   const [busy, setBusy] = useState(false)
   if (!inv) return <div className="p-10 text-center text-sm">Investor not found. <Link to="/admin/investors" className="text-gold-700 underline">Back</Link></div>
   const a = investorAccount(inv, expenseProjects, projectExpenses)
@@ -34,14 +34,14 @@ export default function InvestorDetail() {
 
   const saveProfile = () => {
     if (pf.name.trim().length < 2) return toast('Enter the name', 'warn')
-    updateInvestor(inv.id, { name: pf.name.trim(), phone: pf.phone.trim() ? normalizePhone(pf.phone) : '', email: pf.email.trim().toLowerCase(), address: pf.address.trim(), notes: pf.notes.trim() })
+    updateInvestor(inv.id, { name: pf.name.trim(), phone: pf.phone.trim() ? normalizePhone(pf.phone) : '', email: pf.email.trim().toLowerCase(), address: pf.address.trim(), purpose: pf.purpose.trim(), notes: pf.notes.trim() })
     setEdit(false); toast('Profile saved')
   }
   const saveEntry = () => {
     const amount = +ef.amount.replace(/\D/g, '') || 0
     if (!amount) return toast('Enter the amount', 'warn')
     addInvestorMoney(inv.id, entry!, { date: new Date(`${ef.date}T12:00:00`).toISOString(), amount, note: ef.note.trim() || undefined }, me.id)
-    toast(entry === 'contributions' ? `${pkr(amount)} received from ${inv.name}` : `${pkr(amount)} paid to ${inv.name}`); setEntry(null)
+    toast(entry === 'contributions' ? `${pkr(amount)} received from ${inv.name}` : entry === 'profits' ? `Profit of ${pkr(amount)} added to the account of ${inv.name}` : `${pkr(amount)} paid to ${inv.name}`); setEntry(null)
   }
   const newPassword = () => run(async () => {
     const password = makePassword()
@@ -69,10 +69,11 @@ export default function InvestorDetail() {
     <div className="mx-auto max-w-[1400px] p-5 lg:p-8">
       <Link to="/admin/investors" className="mb-3 inline-flex items-center gap-1.5 text-sm text-[#7b827c] hover:text-brand-700"><ArrowLeft size={15} /> Investors</Link>
       <PageHeader title={<span className="flex items-center gap-3">{inv.name}{inv.active ? <Badge tone="green">Login active</Badge> : <Badge tone="red">Login off</Badge>}</span>}
-        sub={<span className="flex flex-wrap gap-x-3 gap-y-1">{inv.phone && <span>{prettyPhone(inv.phone)}</span>}{inv.email && <span>{inv.email}</span>}{inv.address && <span>{inv.address}</span>}<span>Profile made {fmtDate(inv.createdAt)}</span></span>}
+        sub={<span className="flex flex-wrap gap-x-3 gap-y-1">{inv.phone && <span>{prettyPhone(inv.phone)}</span>}{inv.email && <span>{inv.email}</span>}{inv.address && <span>{inv.address}</span>}{inv.purpose && <span>Money for: {inv.purpose}</span>}<span>Profile made {fmtDate(inv.createdAt)}</span></span>}
         actions={<>
-          <Button variant="outline" icon={<Pencil size={14} />} onClick={() => { setPf({ name: inv.name, phone: inv.phone ? prettyPhone(inv.phone) : '', email: inv.email || '', address: inv.address || '', notes: inv.notes || '' }); setEdit(true) }}>Edit profile</Button>
-          <Button variant="outline" icon={<Wallet size={15} />} onClick={() => { setEf({ amount: '', date: format(new Date(), 'yyyy-MM-dd'), note: '' }); setEntry('payouts') }}>Pay back</Button>
+          <Button variant="outline" icon={<Pencil size={14} />} onClick={() => { setPf({ name: inv.name, phone: inv.phone ? prettyPhone(inv.phone) : '', email: inv.email || '', address: inv.address || '', purpose: inv.purpose || '', notes: inv.notes || '' }); setEdit(true) }}>Edit profile</Button>
+          <Button variant="outline" icon={<Wallet size={15} />} onClick={() => { setEf({ amount: '', date: format(new Date(), 'yyyy-MM-dd'), note: '' }); setEntry('payouts') }}>Paid back</Button>
+          <Button variant="outline" icon={<TrendingUp size={15} />} onClick={() => { setEf({ amount: '', date: format(new Date(), 'yyyy-MM-dd'), note: '' }); setEntry('profits') }}>Add profit</Button>
           <Button variant="gold" icon={<HandCoins size={15} />} onClick={() => { setEf({ amount: '', date: format(new Date(), 'yyyy-MM-dd'), note: '' }); setEntry('contributions') }}>Money received</Button>
         </>} />
 
@@ -113,23 +114,26 @@ export default function InvestorDetail() {
           <Field label="Name"><Input value={pf.name} onChange={e => setPf({ ...pf, name: e.target.value })} /></Field>
           <div className="grid gap-3 sm:grid-cols-2"><Field label="Mobile"><Input value={pf.phone} onChange={e => setPf({ ...pf, phone: e.target.value })} /></Field><Field label="Email" hint="For your records. The login stays the same."><Input value={pf.email} onChange={e => setPf({ ...pf, email: e.target.value })} /></Field></div>
           <Field label="Address"><Input value={pf.address} onChange={e => setPf({ ...pf, address: e.target.value })} /></Field>
+          <Field label="What is the money for?"><Input value={pf.purpose} onChange={e => setPf({ ...pf, purpose: e.target.value })} list="investor-purposes" placeholder="e.g. Construction" /><datalist id="investor-purposes">{INVESTOR_PURPOSES.map(p => <option key={p} value={p} />)}</datalist></Field>
           <Field label="Notes (only you see these)"><Textarea value={pf.notes} onChange={e => setPf({ ...pf, notes: e.target.value })} /></Field>
         </div>
       </Modal>
-      <Modal open={!!entry} onClose={() => setEntry(null)} title={entry === 'contributions' ? `Money received from ${inv.name}` : `Pay back to ${inv.name}`} width={440} footer={<><Button variant="outline" onClick={() => setEntry(null)}>Cancel</Button><Button onClick={saveEntry}>Save</Button></>}>
+      <Modal open={!!entry} onClose={() => setEntry(null)} title={entry === 'contributions' ? `Money received from ${inv.name}` : entry === 'profits' ? `Add profit for ${inv.name}` : `Paid back to ${inv.name}`} width={440} footer={<><Button variant="outline" onClick={() => setEntry(null)}>Cancel</Button><Button onClick={saveEntry}>Save</Button></>}>
         <div className="space-y-3">
           {entry === 'payouts' && <p className="rounded-lg bg-cream px-3 py-2 text-xs text-[#6d6550]">Investment left: <b>{pkr(a.balance)}</b>, of which {pkr(a.inProjects)} is in running projects and <b>{pkr(a.free)}</b> is not in use.</p>}
+          {entry === 'contributions' && <p className="rounded-lg bg-cream px-3 py-2 text-xs text-[#6d6550]">Add one entry for every payment you receive, each with its own date.</p>}
+          {entry === 'profits' && <p className="rounded-lg bg-[#EEF6F0] px-3 py-2 text-xs text-[#1F6B37]">This amount is added to the account and shown everywhere as <b>profit</b>, separate from the money the investor gave. Use it when, for example, a plot bought with their money is sold.{a.projects.length > 0 && <> The share of a project recorded as sold in Project expenses is added by itself: do not enter that again here.</>}</p>}
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Amount (PKR)"><Input value={ef.amount} onChange={e => setEf({ ...ef, amount: money(e.target.value) })} inputMode="numeric" placeholder="e.g. 5,000,000" autoFocus /></Field>
+            <Field label={entry === 'profits' ? 'Profit amount (PKR)' : 'Amount (PKR)'}><Input value={ef.amount} onChange={e => setEf({ ...ef, amount: money(e.target.value) })} inputMode="numeric" placeholder="e.g. 5,000,000" autoFocus /></Field>
             <Field label="Date"><Input type="date" value={ef.date} max={format(new Date(), 'yyyy-MM-dd')} onChange={e => setEf({ ...ef, date: e.target.value })} /></Field>
           </div>
-          <Field label="Note (the investor sees it)"><Input value={ef.note} onChange={e => setEf({ ...ef, note: e.target.value })} placeholder={entry === 'contributions' ? 'e.g. Bank transfer, second payment' : 'e.g. Profit of House 14, by cheque'} /></Field>
+          <Field label={entry === 'profits' ? 'Profit from (the investor sees it)' : 'Note (the investor sees it)'}><Input value={ef.note} onChange={e => setEf({ ...ef, note: e.target.value })} placeholder={entry === 'contributions' ? 'e.g. Bank transfer, second payment' : entry === 'profits' ? 'e.g. Profit from the sale of Plot 214' : 'e.g. By cheque'} /></Field>
         </div>
       </Modal>
       <Confirm open={confirm === 'password'} onClose={() => setConfirm(null)} title="Make a new password?" confirmLabel="Make new password" body={<>The current password of <b>{inv.name}</b> stops working. You get the new one on the next screen to give to them.</>} onConfirm={newPassword} />
       <Confirm open={confirm === 'toggle'} onClose={() => setConfirm(null)} danger={inv.active} title={inv.active ? 'Turn this login off?' : 'Turn this login on again?'} confirmLabel={inv.active ? 'Turn off' : 'Turn on'} body={inv.active ? <><b>{inv.name}</b> will not be able to sign in. The account and its figures are kept.</> : <><b>{inv.name}</b> will be able to sign in again with the same login.</>} onConfirm={toggle} />
       <Confirm open={confirm === 'delete'} onClose={() => setConfirm(null)} danger title="Delete this investor?" confirmLabel="Delete investor" body={<>Delete <b>{inv.name}</b>, their login and the record of the money they gave ({pkr(a.invested)})? Their projects and expenses are kept but no longer linked to an investor. This cannot be undone.</>} onConfirm={remove} />
-      <Confirm open={!!delMoney} onClose={() => setDelMoney(null)} danger title="Delete this entry?" confirmLabel="Delete" body={delMoney && <>Remove <b>{pkr(delMoney.entry.amount)}</b> {delMoney.kind === 'contributions' ? 'received' : 'paid back'} on {fmtDate(delMoney.entry.date)}? The deletion is recorded in the activity log.</>} onConfirm={() => { removeInvestorMoney(inv.id, delMoney!.kind, delMoney!.entry.id, me.id); toast('Entry deleted') }} />
+      <Confirm open={!!delMoney} onClose={() => setDelMoney(null)} danger title="Delete this entry?" confirmLabel="Delete" body={delMoney && <>Remove <b>{pkr(delMoney.entry.amount)}</b> {delMoney.kind === 'contributions' ? 'received' : delMoney.kind === 'profits' ? 'of profit added' : 'paid back'} on {fmtDate(delMoney.entry.date)}? The deletion is recorded in the activity log.</>} onConfirm={() => { removeInvestorMoney(inv.id, delMoney!.kind, delMoney!.entry.id, me.id); toast('Entry deleted') }} />
       <CredentialsModal creds={creds} onClose={() => setCreds(null)} />
     </div>
   )
